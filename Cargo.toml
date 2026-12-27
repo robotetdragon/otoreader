@@ -1,9 +1,9 @@
 [package]
 name = "dotreader"
-version = "0.5.0"
+version = "1.0.0"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/robotetdragon/dotreader"
+repository = "https://github.com/robotetdragon/otoreader"
 description = "Petit lecteur RSS de bureau pour Windows et Linux"
 
 [dependencies]
@@ -38,7 +38,7 @@ minisign-verify = "0.3"
 cpal = "0.15"
 raw-window-handle = "0.6"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Dwm", "Win32_Storage_Packaging_Appx"] }
 
 [target.'cfg(not(windows))'.dependencies]
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }

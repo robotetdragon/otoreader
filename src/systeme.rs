@@ -20,6 +20,21 @@ pub fn langue() -> String {
     ["LC_ALL", "LC_MESSAGES", "LANG"].iter().filter_map(|v| std::env::var(v).ok()).find(|v| !v.is_empty()).unwrap_or_default()
 }
 
+/// Vrai si l'appli vient d'un paquet MSIX, donc du Microsoft Store.
+#[cfg(windows)]
+pub fn dans_un_paquet() -> bool {
+    use windows_sys::Win32::Foundation::APPMODEL_ERROR_NO_PACKAGE;
+    use windows_sys::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName;
+    let mut n = 0;
+    // SAFETY : une longueur nulle autorise un pointeur nul ; Windows n'écrit alors que la longueur voulue.
+    unsafe { GetCurrentPackageFullName(&mut n, std::ptr::null_mut()) != APPMODEL_ERROR_NO_PACKAGE }
+}
+
+#[cfg(not(windows))]
+pub fn dans_un_paquet() -> bool {
+    false
+}
+
 #[cfg(windows)]
 pub fn arrondit(cc: &eframe::CreationContext<'_>) {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -35,3 +50,11 @@ pub fn arrondit(cc: &eframe::CreationContext<'_>) {
 
 #[cfg(not(windows))]
 pub fn arrondit(_: &eframe::CreationContext<'_>) {}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn hors_du_store() {
+        assert!(!super::dans_un_paquet());
+    }
+}

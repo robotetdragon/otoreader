@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Paquet du Microsoft Store, construit par packaging/build-msix.ps1. Voir docs/microsoft-store.md.
+  À remplacer par les valeurs exactes de Partner Center (Product identity) :
+  A-REMPLACER.Nom, CN=A-REMPLACER, A REMPLACER (éditeur) et le nom affiché, s'il change.
+  Version : remplie par le script, à partir de Cargo.toml.
+-->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap rescap">
+  <Identity Name="A-REMPLACER.Nom" Publisher="CN=A-REMPLACER" Version="1.0.0.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Oto Reader</DisplayName>
+    <PublisherDisplayName>A REMPLACER</PublisherDisplayName>
+    <Logo>images\logo-50.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="fr-FR" />
+    <Resource Language="en-US" />
+    <Resource Language="es-ES" />
+    <Resource Language="de-DE" />
+  </Resources>
+  <Applications>
+    <Application Id="App" Executable="DotReader.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Oto Reader" Description="Lecteur RSS"
+                          BackgroundColor="transparent"
+                          Square150x150Logo="images\logo-150.png" Square44x44Logo="images\logo-44.png" />
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

@@ -32,7 +32,7 @@ cargo install rsign2 --locked
 ```
 
 ```powershell
-rsign generate -E --unencrypted -p D:\Nextcloud\Dot\dotreader\dotreader.pub -s $HOME\dotreader.key
+rsign generate -E --unencrypted -p D:\Nextcloud\Dot\otoreader\dotreader.pub -s $HOME\dotreader.key
 ```
 
 `dotreader.pub` est publique et va dans le dépôt. `dotreader.key` est secrète : elle n'a pas de mot de passe, ne la partage avec personne.
@@ -43,7 +43,7 @@ rsign generate -E --unencrypted -p D:\Nextcloud\Dot\dotreader\dotreader.pub -s $
 ### 2. Confier la clé secrète à GitHub
 
 ```powershell
-Get-Content -Raw $HOME\dotreader.key | gh secret set MINISIGN_CLE --repo robotetdragon/dotreader
+Get-Content -Raw $HOME\dotreader.key | gh secret set MINISIGN_CLE --repo robotetdragon/otoreader
 ```
 
 ### 3. Facultatif : la clé Google

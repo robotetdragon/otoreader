@@ -1,14 +1,14 @@
 # Oto Reader
 
-[![Dernière version](https://img.shields.io/github/v/release/robotetdragon/dotreader?label=version&color=FF6B52)](https://github.com/robotetdragon/dotreader/releases/latest)
+[![Dernière version](https://img.shields.io/github/v/release/robotetdragon/otoreader?label=version&color=FF6B52)](https://github.com/robotetdragon/otoreader/releases/latest)
 
 Petit lecteur RSS de bureau en Rust pour Windows et Linux, de la même famille qu'Oto Player : une interface d'« appareil », sobre et faite pour lire.
 
 ![Liste des articles et lecture, thème sombre](docs/captures/lecture-sombre.png)
 
-**[Télécharger l'installateur pour Windows](https://github.com/robotetdragon/dotreader/releases/latest/download/dotreader-windows.msi)**, ou la [version sans installation](https://github.com/robotetdragon/dotreader/releases/latest/download/dotreader-windows.zip).
+**[Télécharger l'installateur pour Windows](https://github.com/robotetdragon/otoreader/releases/latest/download/dotreader-windows.msi)**, ou la [version sans installation](https://github.com/robotetdragon/otoreader/releases/latest/download/dotreader-windows.zip).
 
-**[Télécharger l'archive pour Linux](https://github.com/robotetdragon/dotreader/releases/latest/download/dotreader-linux.tar.gz)** (Fedora 40, Ubuntu 24.04 ou plus récents). Extrais-la, puis lance `sh dotreader/installe.sh` : Oto Reader s'ajoute au menu des applications, sans droits administrateur.
+**[Télécharger l'archive pour Linux](https://github.com/robotetdragon/otoreader/releases/latest/download/dotreader-linux.tar.gz)** (Fedora 40, Ubuntu 24.04 ou plus récents). Extrais-la, puis lance `sh dotreader/installe.sh` : Oto Reader s'ajoute au menu des applications, sans droits administrateur.
 
 Oto Reader parle français, anglais, espagnol et allemand. Il suit la langue du système, et les réglages permettent d'en changer.
 
