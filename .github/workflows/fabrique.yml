@@ -75,6 +75,17 @@ jobs:
             dotreader-windows.zip
           if-no-files-found: error
 
+      # à déposer à la main dans Partner Center : voir docs/microsoft-store.md
+      - name: Paquet du Microsoft Store
+        shell: pwsh
+        run: packaging\build-msix.ps1 -Sortie dotreader-store.msix
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: microsoft-store
+          path: dotreader-store.msix
+          if-no-files-found: error
+
   linux:
     name: Linux
     runs-on: ubuntu-24.04
@@ -148,6 +159,10 @@ jobs:
         with:
           path: fichiers
           merge-multiple: true
+
+      # non signé, il ne s'installerait pas : il va dans Partner Center, pas sur GitHub
+      - name: Le paquet du Store n'est pas publié ici
+        run: rm -f fichiers/dotreader-store.msix
 
       - name: Signature
         env:
