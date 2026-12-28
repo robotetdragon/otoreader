@@ -3,6 +3,7 @@
 use crate::modele::Article;
 use crate::texte::{Bloc, Frag, Genre, Image};
 use chrono::{DateTime, Local};
+use std::collections::HashMap;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
@@ -11,8 +12,81 @@ const LONGUEUR: usize = 140;
 
 /// Écrit la note dans le dossier. `None` si l'article y est déjà : une note annotée n'est jamais remplacée.
 pub fn enregistre(dossier: &Path, a: &Article, blocs: &[Bloc]) -> std::io::Result<Option<PathBuf>> {
-    let (nom, texte) = (nom(&a.titre), note(a, blocs));
     let marque = format!("url: {}\n", yaml(a.lien.as_deref().unwrap_or(&a.id)));
+    cree(dossier, &nom(&a.titre), &note(a, blocs, false), &marque)
+}
+
+/// Écrit la note d'un article à lire plus tard, avec de quoi le retrouver.
+pub fn garde(dossier: &Path, a: &Article, blocs: &[Bloc]) -> std::io::Result<Option<PathBuf>> {
+    cree(dossier, &nom(&a.titre), &texte(a, blocs), &marque(a))
+}
+
+fn marque(a: &Article) -> String {
+    format!("oto-id: {}\n", yaml(&a.id))
+}
+
+/// Le contenu de la note d'un article à lire plus tard.
+pub fn texte(a: &Article, blocs: &[Bloc]) -> String {
+    note(a, blocs, true)
+}
+
+/// Les propriétés d'une note, et son texte. Obsidian les réécrit à sa façon : guillemets retirés, lignes pliées.
+pub fn proprietes(t: &str) -> (HashMap<String, String>, &str) {
+    let t = t.trim_start_matches('\u{FEFF}');
+    let mut p: HashMap<String, String> = HashMap::new();
+    let mut lignes = t.split_inclusive('\n');
+    let Some(premiere) = lignes.next().filter(|l| l.trim_end() == "---") else { return (p, t) };
+    let (mut lu, mut cle) = (premiere.len(), None::<String>);
+    for l in lignes {
+        lu += l.len();
+        let l = l.trim_end();
+        if l == "---" {
+            for v in p.values_mut() {
+                *v = valeur(v);
+            }
+            return (p, &t[lu..]);
+        }
+        if l.starts_with([' ', '\t']) {
+            // suite d'une valeur pliée
+            if let Some(v) = cle.as_ref().and_then(|c| p.get_mut(c)) {
+                if matches!(v.as_str(), ">" | ">-" | "|" | "|-") {
+                    v.clear();
+                }
+                if !v.is_empty() {
+                    v.push(' ');
+                }
+                *v += l.trim();
+            }
+        } else if let Some((c, v)) = l.split_once(':') {
+            cle = Some(c.trim().to_string());
+            p.insert(c.trim().into(), v.trim().into());
+        }
+    }
+    (HashMap::new(), t)
+}
+
+fn valeur(v: &str) -> String {
+    let dedans = |g: char| v.strip_prefix(g).and_then(|v| v.strip_suffix(g));
+    if let Some(v) = dedans('\'') {
+        return v.replace("''", "'");
+    }
+    let Some(v) = dedans('"') else { return v.into() };
+    let (mut s, mut c) = (String::new(), v.chars());
+    while let Some(x) = c.next() {
+        s.extend(if x == '\\' { c.next() } else { Some(x) });
+    }
+    s
+}
+
+/// Le texte d'une note, pour l'afficher comme un article.
+pub fn vers_html(md: &str) -> String {
+    let mut s = String::new();
+    pulldown_cmark::html::push_html(&mut s, pulldown_cmark::Parser::new(md));
+    s
+}
+
+/// `None` si une note qui porte cette marque est déjà là.
+fn cree(dossier: &Path, nom: &str, texte: &str, marque: &str) -> std::io::Result<Option<PathBuf>> {
     for n in 1.. {
         let chemin = dossier.join(if n == 1 { format!("{nom}.md") } else { format!("{nom} {n}.md") });
         match std::fs::OpenOptions::new().write(true).create_new(true).open(&chemin) {
@@ -25,7 +99,7 @@ pub fn enregistre(dossier: &Path, a: &Article, blocs: &[Bloc]) -> std::io::Resul
                 return Ok(Some(chemin));
             }
             Err(e) if e.kind() == ErrorKind::AlreadyExists => {
-                if std::fs::read_to_string(&chemin).is_ok_and(|t| t.replace("\r\n", "\n").contains(&marque)) {
+                if std::fs::read_to_string(&chemin).is_ok_and(|t| t.replace("\r\n", "\n").contains(marque)) {
                     return Ok(None);
                 }
             }
@@ -84,11 +158,14 @@ fn yaml(t: &str) -> String {
     format!("\"{}\"", t.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-fn note(a: &Article, blocs: &[Bloc]) -> String {
+fn note(a: &Article, blocs: &[Bloc], id: bool) -> String {
     let date = DateTime::from_timestamp(a.date, 0).map(|d| d.with_timezone(&Local).format("%Y-%m-%d").to_string());
     let mut s = format!("---\ntitle: {}\nsource: {}\nurl: {}\n", yaml(&a.titre), yaml(&a.source), yaml(a.lien.as_deref().unwrap_or(&a.id)));
     if let Some(d) = date {
         s += &format!("date: {d}\n");
+    }
+    if id {
+        s += &marque(a);
     }
     s += "---\n";
     let mut avant: Option<Genre> = None;
@@ -268,7 +345,7 @@ mod tests {
     }
 
     fn md(html: &str) -> String {
-        let n = note(&article("T", "https://ex.fr/a"), &texte::blocs(html, Some("https://ex.fr/")));
+        let n = note(&article("T", "https://ex.fr/a"), &texte::blocs(html, Some("https://ex.fr/")), false);
         n.split_once("\n---\n").unwrap().1.trim().to_string()
     }
 
@@ -293,8 +370,25 @@ mod tests {
 
     #[test]
     fn entete() {
-        let n = note(&article("Dire \"non\"", "https://ex.fr/a"), &[]);
+        let n = note(&article("Dire \"non\"", "https://ex.fr/a"), &[], false);
         assert!(n.starts_with("---\ntitle: \"Dire \\\"non\\\"\"\nsource: \"Le \\\"Site\\\"\"\nurl: \"https://ex.fr/a\"\ndate: 2026-12-"));
+    }
+
+    #[test]
+    fn relit_ses_notes() {
+        let mut a = article("Dire \"non\" : l'\\essai", "https://ex.fr/a");
+        a.id = "https://ex.fr/f|a: b".into();
+        let html = "<h2>Un</h2><p>Du <b>gras</b>, 2*3 et <a href='https://ex.fr/b'>un lien</a>.</p><ul><li>a</li><li>b</li></ul><pre>x &lt; y</pre>";
+        let blocs = texte::blocs(html, None);
+        let n = super::texte(&a, &blocs);
+        let (p, corps) = proprietes(&n);
+        assert_eq!((p["title"].as_str(), p["oto-id"].as_str(), p["url"].as_str()), (a.titre.as_str(), a.id.as_str(), "https://ex.fr/a"));
+        // le texte relu donne les mêmes blocs
+        assert_eq!(texte::brut(&texte::blocs(&vers_html(corps), None)).trim(), texte::brut(&blocs).trim());
+        // réécrites par Obsidian
+        let (p, corps) = proprietes("---\r\ntitle: >-\r\n  Un titre\r\n  plié\r\noto-id: 'l''id'\r\ntags:\r\n  - a\r\n---\r\nfin");
+        assert_eq!((p["title"].as_str(), p["oto-id"].as_str(), corps), ("Un titre plié", "l'id", "fin"));
+        assert!(proprietes("---\ntitre: jamais fermé\n").0.is_empty() && proprietes("rien").0.is_empty());
     }
 
     #[test]

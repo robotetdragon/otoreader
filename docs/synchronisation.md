@@ -8,6 +8,9 @@ sources: [src/synchro.rs, src/synchro/nextcloud.rs, src/synchro/ftp.rs, src/sync
 
 # Synchronisation
 
+> [!WARNING]
+> Ces connexions partiront à la version suivante. Le [dossier Oto Reader](dossier.md) les remplace.
+
 Chaque machine lit et complète un même fichier, `dotreader.json`, rangé sur un service au choix. On relie un service dans les réglages, « Synchronisation ». Un seul à la fois.
 
 | Service | Connexion | Emplacement |
@@ -47,4 +50,4 @@ Un fichier partagé illisible, ou écrit par une version plus récente, n'est ja
 - Déconnecter Google Drive efface l'accès de cette machine seulement. Le retirer chez Google couperait toutes les machines.
 - Essayé avec des serveurs simulés sur la machine de développement, pas encore avec un vrai compte.
 
-Related: [Google Drive](google-drive.md), [Architecture](architecture.md), [Copies de sécurité](copies-de-securite.md), [Décisions](decisions.md)
+Related: [Dossier Oto Reader](dossier.md), [Google Drive](google-drive.md), [Architecture](architecture.md), [Copies de sécurité](copies-de-securite.md), [Décisions](decisions.md)

@@ -5,6 +5,7 @@ mod complet;
 mod copies;
 mod css;
 mod dessin;
+mod dossier;
 #[cfg(debug_assertions)]
 mod essai;
 mod formats;

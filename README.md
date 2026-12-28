@@ -20,7 +20,7 @@ Windows peut afficher un avertissement, car l'appli n'a pas de certificat payant
 
 Les articles de ces captures sont inventés.
 
-**État : les sept étapes prévues sont faites.** Depuis la 0.1.3, Oto Reader signale les nouvelles versions et s'installe en un clic. L'interface, la lecture des flux, le texte complet, les images, l'import/export OPML, l'export en Markdown et la synchronisation (Nextcloud, FTP, Google Drive) fonctionnent sous Windows et Linux. La synchronisation n'a encore été essayée qu'avec des serveurs simulés.
+**État : les sept étapes prévues sont faites.** Depuis la 0.1.3, Oto Reader signale les nouvelles versions et s'installe en un clic. L'interface, la lecture des flux, le texte complet, les images, l'import/export OPML, l'export en Markdown, la synchronisation (Nextcloud, FTP, Google Drive) et le [dossier de notes Markdown](docs/dossier.md) fonctionnent sous Windows et Linux. La synchronisation n'a encore été essayée qu'avec des serveurs simulés.
 
 ```powershell
 cargo build --release

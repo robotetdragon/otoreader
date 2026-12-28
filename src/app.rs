@@ -5,6 +5,7 @@ mod trouves;
 
 use crate::complet;
 use crate::copies::{self, Info};
+use crate::dossier;
 use crate::dessin::{self, Signe, Ton};
 use crate::images::{self, Etat, Genre, Images};
 use crate::maj;
@@ -50,6 +51,8 @@ enum Msg {
     Dossier(Option<PathBuf>),
     /// Dossier choisi pour les notes, et l'article à y exporter ensuite.
     Notes(Option<PathBuf>, Option<String>),
+    /// Dossier Oto Reader choisi.
+    DossierOto(Option<PathBuf>),
     Synchro(liaison::Retour),
     Connexion(Arc<AtomicBool>, Result<(crate::synchro::Compte, String), String>),
     /// Contenu du fichier choisi comme clé Google.
@@ -106,6 +109,9 @@ enum Geste {
     Relier(Service),
     Delier,
     Synchroniser,
+    DossierOto,
+    OuvrirDossier,
+    DelierDossier,
 }
 
 #[derive(Clone, PartialEq)]
@@ -719,6 +725,14 @@ impl App {
             Geste::Relier(s) => self.relie(s),
             Geste::Delier => self.delie(ctx),
             Geste::Synchroniser => self.synchronise(ctx),
+            Geste::DossierOto => self.choisit_dossier(ctx),
+            Geste::OuvrirDossier => {
+                let ouvert = self.reg.dossier.as_ref().is_some_and(|l| l.chemin.is_dir() && open::that_detached(&l.chemin).is_ok());
+                if !ouvert {
+                    self.dit(ctx, tr("Impossible d’ouvrir le dossier"));
+                }
+            }
+            Geste::DelierDossier => self.delie_dossier(ctx),
         }
     }
 
@@ -740,7 +754,7 @@ impl App {
             return;
         }
         let t = f!("Copie du {} restaurée", date_longue(c.date));
-        self.reg = Reglages { fenetre: self.reg.fenetre, copies: self.reg.copies.clone(), notes: self.reg.notes.clone(), synchro: self.reg.synchro.clone(), ..c.reglages.clone().borne() };
+        self.reg = Reglages { fenetre: self.reg.fenetre, copies: self.reg.copies.clone(), notes: self.reg.notes.clone(), synchro: self.reg.synchro.clone(), dossier: self.reg.dossier.clone(), ..c.reglages.clone().borne() };
         langue::choisit(self.reg.langue);
         copies::restaure(&mut self.abos, &mut self.articles, c);
         self.masques = None;
@@ -852,6 +866,7 @@ impl App {
                     }
                     if self.abos.sauvegardes.contains(&id) {
                         self.met_de_cote(ctx, &id);
+                        self.note_a_jour(ctx, &id);
                     }
                 }
                 Msg::Import(r) => {
@@ -876,6 +891,12 @@ impl App {
                         self.reg.notes = d;
                         self.sale_reg = true;
                         self.a_exporter = id;
+                    }
+                }
+                Msg::DossierOto(d) => {
+                    self.dialogue = false;
+                    if let Some(d) = d {
+                        self.relie_dossier(ctx, d);
                     }
                 }
                 Msg::Synchro(r) => self.recoit_synchro(ctx, r),
@@ -2703,29 +2724,52 @@ impl App {
                     }
                 });
             }
-            let relie = reg.synchro.as_ref().map(|c| c.service());
-            rangee(ui, tr("Synchronisation"), &mut |ui| {
-                let Some(service) = relie else {
-                    for s in Service::TOUS {
-                        if dessin::pilule(ui, p, s.nom(), theme::sans(corps::TEXTE), false).clicked() {
-                            geste = Some(Geste::Relier(s));
-                        }
-                    }
-                    return;
+            let precise = |ui: &mut Ui, t: &str| {
+                let g = dessin::texte(ui, t, theme::sans(corps::COURANT), p.dim, l - 170.0, 4);
+                let (z, _) = ui.allocate_exact_size(vec2(dispo, g.size().y + 14.0), Sense::hover());
+                ui.painter().galley(z.min + vec2(x + 170.0, 0.0), g, p.dim);
+            };
+            let dossier_choisi = reg.dossier.is_some();
+            rangee(ui, tr("Dossier"), &mut |ui| {
+                let boutons: &[_] = if dossier_choisi {
+                    &[(tr("Ouvrir"), 0), (tr("Changer de dossier"), 1), (tr("Ne plus utiliser"), 2)]
+                } else {
+                    &[(tr("Choisir un dossier"), 1)]
                 };
-                if dessin::pilule(ui, p, tr("Synchroniser"), theme::sans(corps::TEXTE), false).clicked() && !en_cours {
-                    geste = Some(Geste::Synchroniser);
-                }
-                if rate && dessin::pilule(ui, p, tr("Reconnecter"), theme::sans(corps::TEXTE), false).clicked() {
-                    geste = Some(Geste::Relier(service));
-                }
-                if dessin::pilule(ui, p, tr("Déconnecter"), theme::sans(corps::TEXTE), false).clicked() {
-                    geste = Some(Geste::Delier);
+                for &(n, g) in boutons {
+                    if dessin::pilule(ui, p, n, theme::sans(corps::TEXTE), false).clicked() {
+                        geste = Some([Geste::OuvrirDossier, Geste::DossierOto, Geste::DelierDossier].into_iter().nth(g).unwrap());
+                    }
                 }
             });
-            let g = dessin::texte(ui, &etat, theme::sans(corps::COURANT), p.dim, l - 170.0, 3);
-            let (z, _) = ui.allocate_exact_size(vec2(dispo, g.size().y + 14.0), Sense::hover());
-            ui.painter().galley(z.min + vec2(x + 170.0, 0.0), g, p.dim);
+            precise(ui, if dossier_choisi { &etat } else { dossier::invite() });
+            let relie = reg.synchro.as_ref().map(|c| c.service());
+            // le dossier remplace ces connexions
+            if !dossier_choisi {
+                rangee(ui, tr("Synchronisation"), &mut |ui| {
+                    let Some(service) = relie else {
+                        for s in Service::TOUS {
+                            if dessin::pilule(ui, p, s.nom(), theme::sans(corps::TEXTE), false).clicked() {
+                                geste = Some(Geste::Relier(s));
+                            }
+                        }
+                        return;
+                    };
+                    if dessin::pilule(ui, p, tr("Synchroniser"), theme::sans(corps::TEXTE), false).clicked() && !en_cours {
+                        geste = Some(Geste::Synchroniser);
+                    }
+                    if rate && dessin::pilule(ui, p, tr("Reconnecter"), theme::sans(corps::TEXTE), false).clicked() {
+                        geste = Some(Geste::Relier(service));
+                    }
+                    if dessin::pilule(ui, p, tr("Déconnecter"), theme::sans(corps::TEXTE), false).clicked() {
+                        geste = Some(Geste::Delier);
+                    }
+                });
+                precise(ui, &etat);
+                if relie.is_some() {
+                    precise(ui, tr("Cette connexion disparaîtra à la prochaine version. Choisis un dossier ci-dessus pour la remplacer."));
+                }
+            }
             rangee(ui, tr("Images des articles"), &mut |ui| {
                 for (v, n) in [(true, tr("Affichées")), (false, tr("Masquées"))] {
                     if dessin::pilule(ui, p, n, theme::sans(corps::TEXTE), reg.images == v).clicked() {

@@ -8,6 +8,8 @@ sources: [src/note.rs, src/app.rs]
 
 # Export en Markdown
 
+Pour les articles à lire plus tard, le [dossier Oto Reader](dossier.md) écrit les notes tout seul.
+
 La touche « Exporter » (ou **E**) enregistre l'article ouvert en fichier `.md`, prêt pour un coffre Obsidian.
 
 - Le dossier est demandé au premier export, puis retenu. Il se change dans les réglages, « Articles exportés ».

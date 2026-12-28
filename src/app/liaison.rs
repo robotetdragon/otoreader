@@ -1,13 +1,15 @@
 //! Le lien avec les autres machines, côté fenêtre : quand synchroniser, et quoi faire du résultat.
 
 use super::{App, Choix, Complet, Msg};
-use crate::modele::{self, Abonnements};
+use crate::dossier::{self, Lieu};
+use crate::modele::{self, Abonnements, Article};
 use crate::synchro::{self, drive, ftp, nextcloud, Compte, Fiche, Fiches, Partage, Service};
 use crate::langue::{erreur, tr};
-use crate::{copies, f, fusion, theme};
+use crate::{complet, copies, f, fusion, theme};
 use chrono::{DateTime, Local};
 use egui::{Context, Rect};
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::path::PathBuf;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -18,6 +20,11 @@ const REPOS: Duration = Duration::from_secs(20);
 /// Écart minimal entre deux synchros lancées par un retour dans l'appli, pour qu'aller et venir
 /// entre les fenêtres ne relance pas sans cesse.
 const RETOUR: Duration = Duration::from_secs(30);
+/// Les mêmes pour le dossier Oto Reader : tout est sur le disque, rien ne sert d'attendre.
+const REPOS_DOSSIER: Duration = Duration::from_secs(3);
+const RETOUR_DOSSIER: Duration = Duration::from_secs(3);
+/// Relecture du dossier, où une autre machine ou Obsidian a pu écrire.
+const PERIODE: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 pub struct Lien {
@@ -38,6 +45,10 @@ pub struct Lien {
     /// Articles gardés ailleurs, dont le texte reste à télécharger.
     a_completer: VecDeque<String>,
     pub connexion: Option<Connexion>,
+    /// Articles dont le texte complet vient d'arriver : leur note est peut-être à refaire.
+    pub refaire: HashSet<String>,
+    /// Ce qui était relié avant le dossier, remis en place si la première lecture échoue.
+    avant: Option<(Option<Compte>, Option<Lieu>)>,
 }
 
 /// La fenêtre « Relier ».
@@ -62,6 +73,10 @@ pub struct Retour {
     parti: Abonnements,
     secret: Option<String>,
     resultat: Result<Partage, String>,
+    /// Articles gardés dont la note attend le texte complet.
+    attente: BTreeSet<String>,
+    /// Articles dont la note vient d'être vérifiée.
+    refaits: HashSet<String>,
 }
 
 fn navigateur(url: &str) -> bool {
@@ -83,6 +98,9 @@ impl App {
     }
 
     pub(super) fn synchronise(&mut self, ctx: &Context) {
+        if self.reg.dossier.is_some() {
+            return self.lit_dossier(ctx);
+        }
         let Some(compte) = self.reg.synchro.clone().filter(|_| !self.lien.en_cours) else { return };
         self.lien.en_cours = true;
         self.lien.prochaine = None;
@@ -102,9 +120,112 @@ impl App {
                 synchro::synchronise(&mut *d, &parti, &fiches, commun.as_ref(), &presents)
             }))
             .unwrap_or_else(|_| Err(tr("La synchro s’est arrêtée.").into()));
-            let _ = tx.send(Msg::Synchro(Retour { numero, parti, secret, resultat }));
+            let _ = tx.send(Msg::Synchro(Retour { numero, parti, secret, resultat, attente: BTreeSet::new(), refaits: HashSet::new() }));
             ctx.request_repaint();
         });
+    }
+
+    /// De quoi échanger avec le dossier, depuis un autre thread ou à la fermeture.
+    fn echange(&self) -> Option<Echange> {
+        let lieu = self.reg.dossier.clone()?;
+        let fini = |a: &Article| a.lien.is_none() || matches!(self.complets.get(&a.id), Some(Complet::Rien | Complet::Echec(_)));
+        let gardes = || self.articles.iter().filter(|a| self.abos.sauvegardes.contains(&a.id));
+        let deja = |id: &String| self.lien.commun.as_ref().is_some_and(|c| c.sauvegardes.contains(id));
+        Some(Echange {
+            lieu,
+            parti: self.abos.clone(),
+            commun: self.lien.commun.clone(),
+            presents: self.presents(),
+            articles: gardes().filter(|a| !deja(&a.id) || self.lien.refaire.contains(&a.id)).map(|a| (a.clone(), fini(a))).collect(),
+            refaire: self.lien.refaire.clone(),
+            liens: gardes().filter_map(|a| Some((a.lien.clone()?, a.id.clone()))).collect(),
+        })
+    }
+
+    fn lit_dossier(&mut self, ctx: &Context) {
+        if self.lien.en_cours {
+            return;
+        }
+        let Some(e) = self.echange() else { return };
+        self.lien.en_cours = true;
+        self.lien.prochaine = None;
+        self.lien.depart = Some(Instant::now());
+        let (tx, ctx, numero) = (self.tx.clone(), ctx.clone(), self.lien.numero);
+        // même pile que pour lire une page : un article peut être très imbriqué
+        let t = std::thread::Builder::new().stack_size(complet::PILE).spawn(move || {
+            let r = catch_unwind(AssertUnwindSafe(|| e.fait(false))).unwrap_or_else(|_| Err(tr("La synchro s’est arrêtée.").into()));
+            let (resultat, attente) = match r {
+                Ok(b) => (Ok(Partage { format: 0, abonnements: b.abonnements, fiches: b.fiches }), b.attente),
+                Err(e) => (Err(e), BTreeSet::new()),
+            };
+            let _ = tx.send(Msg::Synchro(Retour { numero, parti: e.parti, secret: None, resultat, attente, refaits: e.refaire }));
+            ctx.request_repaint();
+        });
+        if t.is_err() {
+            self.lien.en_cours = false;
+            self.lien.erreur = Some(tr("Mémoire insuffisante.").into());
+        }
+    }
+
+    pub(super) fn choisit_dossier(&mut self, ctx: &Context) {
+        // les essais ne peuvent pas piloter la fenêtre du système
+        #[cfg(debug_assertions)]
+        if let Some(d) = std::env::var_os("DOTREADER_DOSSIER") {
+            return self.relie_dossier(ctx, d.into());
+        }
+        if std::mem::replace(&mut self.dialogue, true) {
+            return;
+        }
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let d = rfd::FileDialog::new().set_title(tr("Dossier Oto Reader")).pick_folder();
+            let _ = tx.send(Msg::DossierOto(d));
+            ctx.request_repaint();
+        });
+    }
+
+    /// Passe au dossier choisi. Ce qui est ici et ce qui s'y trouve déjà sont réunis.
+    pub(super) fn relie_dossier(&mut self, ctx: &Context, d: PathBuf) {
+        let Ok(chemin) = dossier::prepare(&d) else {
+            return self.dit_longtemps(ctx, tr("Impossible d’écrire dans ce dossier").into());
+        };
+        // l'état d'avant est copié d'abord : le changement se défait
+        if let Err(e) = self.copie() {
+            return self.dit_longtemps(ctx, erreur(&e));
+        }
+        let marque = self.reg.dossier.as_ref().map_or_else(|| dossier::marque(&copies::machine()), |l| l.marque.clone());
+        let avant = (self.reg.synchro.take(), self.reg.dossier.replace(Lieu { chemin, marque }));
+        let _ = self.coffre.ecrit_commun(None);
+        self.lien = Lien { numero: self.lien.numero + 1, avant: Some(avant), ..Default::default() };
+        self.sale_reg = true;
+        self.synchronise(ctx);
+    }
+
+    /// Le résultat du premier échange avec un dossier qu'on vient de choisir.
+    fn finit_liaison(&mut self, ctx: &Context, panne: Option<&str>) {
+        let Some((compte, lieu)) = self.lien.avant.take() else { return };
+        if let Some(e) = panne {
+            (self.reg.synchro, self.reg.dossier) = (compte, lieu);
+            self.sale_reg = true;
+            self.lien = Lien { numero: self.lien.numero + 1, ..Default::default() };
+            return self.dit_longtemps(ctx, erreur(e));
+        }
+        // le dossier remplace l'ancien compte, dont l'accès ne sert plus. Son fichier partagé reste en place
+        if let Some(c) = compte {
+            Self::retire_acces(c, None);
+        }
+        self.dit_longtemps(ctx, f!("Dossier prêt : {} flux, {} à lire plus tard", self.abos.flux.len(), self.abos.sauvegardes.len()));
+    }
+
+    /// Ne se sert plus du dossier. Il reste en place, et les données d'ici aussi.
+    pub(super) fn delie_dossier(&mut self, ctx: &Context) {
+        if self.reg.dossier.take().is_none() {
+            return;
+        }
+        let _ = self.coffre.ecrit_commun(None);
+        self.lien = Lien { numero: self.lien.numero + 1, ..Default::default() };
+        self.sale_reg = true;
+        self.dit_longtemps(ctx, tr("Le dossier n’est plus utilisé. Ses fichiers sont gardés.").into());
     }
 
     pub(super) fn recoit_synchro(&mut self, ctx: &Context, r: Retour) {
@@ -116,23 +237,41 @@ impl App {
         let p = match r.resultat {
             Ok(p) => p,
             Err(e) => {
-                self.lien.erreur = Some(e);
+                if self.lien.avant.is_some() {
+                    self.finit_liaison(ctx, Some(&e));
+                } else {
+                    self.lien.erreur = Some(e);
+                }
                 return;
             }
         };
+        self.lien.refaire.retain(|id| !r.refaits.contains(id));
         self.lien.erreur = None;
         self.lien.derniere = Some(Local::now());
         // ce qui a changé ici pendant l'échange n'est pas perdu
         let neuf = if self.abos == r.parti { p.abonnements.clone() } else { fusion::fusionne(&self.abos, &p.abonnements, Some(&r.parti)) };
+        // sans note, un article ne fait pas encore partie de l'état commun : son absence n'est pas un retrait
+        let mut commun = p.abonnements.clone();
+        commun.sauvegardes.retain(|id| !r.attente.contains(id));
+        for id in &r.attente {
+            if !self.complets.contains_key(id) && !self.lien.a_completer.contains(id) {
+                self.lien.a_completer.push_back(id.clone());
+            }
+        }
+        // le dossier est relu chaque minute : ne rien réécrire quand rien ne change
+        if neuf == self.abos && !self.sale_abos && p.fiches.is_empty() && self.lien.commun.as_ref() == Some(&commun) {
+            return;
+        }
         self.applique(ctx, neuf, &p.fiches);
         // dans cet ordre : un état commun en avance ferait prendre les nouveautés des autres pour des retraits d'ici
         if self.coffre.ecrit_abonnements(&self.abos).is_ok() {
             self.sale_abos = false;
-            let _ = self.coffre.ecrit_commun(Some(&p.abonnements));
+            let _ = self.coffre.ecrit_commun(Some(&commun));
             if self.abos != p.abonnements {
-                self.lien.prochaine = Some(Instant::now() + REPOS);
+                self.lien.prochaine = Some(Instant::now() + self.repos());
             }
-            self.lien.commun = Some(p.abonnements);
+            self.lien.commun = Some(commun);
+            self.finit_liaison(ctx, None);
         } else {
             self.sale_abos = true;
             self.dit(ctx, tr("Enregistrement impossible sur le disque"));
@@ -184,7 +323,9 @@ impl App {
     /// À chaque image : envoie les changements récents et complète les articles venus d'ailleurs.
     pub(super) fn suit_synchro(&mut self, ctx: &Context) {
         let focus = ctx.input(|i| i.viewport().focused.unwrap_or(true));
-        let revient = focus && !self.lien.focus && self.lien.depart.is_none_or(|t| t.elapsed() >= RETOUR);
+        let depuis = |d: Duration| self.lien.depart.is_none_or(|t| t.elapsed() >= d);
+        let local = self.reg.dossier.is_some();
+        let revient = (focus && !self.lien.focus && depuis(if local { RETOUR_DOSSIER } else { RETOUR })) || (local && depuis(PERIODE));
         // en partant, les changements en attente partent tout de suite, pour les retrouver sur une autre machine
         let part = !focus && self.lien.focus && self.lien.prochaine.is_some();
         self.lien.focus = focus;
@@ -201,15 +342,33 @@ impl App {
     /// Les abonnements viennent de changer ici.
     pub(super) fn prevoit_synchro(&mut self, ctx: &Context) {
         // après un échec, on attend la prochaine actualisation plutôt que d'insister
-        if self.reg.synchro.is_some() && self.lien.erreur.is_none() {
-            self.lien.prochaine = Some(Instant::now() + REPOS);
-            ctx.request_repaint_after(REPOS);
+        if self.reg.dossier.is_some() || (self.reg.synchro.is_some() && self.lien.erreur.is_none()) {
+            self.lien.prochaine = Some(Instant::now() + self.repos());
+            ctx.request_repaint_after(self.repos());
+        }
+    }
+
+    fn repos(&self) -> Duration {
+        if self.reg.dossier.is_some() { REPOS_DOSSIER } else { REPOS }
+    }
+
+    /// Le texte complet d'un article gardé vient d'arriver, ou n'arrivera pas : sa note peut s'écrire.
+    pub(super) fn note_a_jour(&mut self, ctx: &Context, id: &str) {
+        if self.reg.dossier.is_some() {
+            self.lien.refaire.insert(id.into());
+            self.prevoit_synchro(ctx);
         }
     }
 
     /// À la fermeture, la fenêtre déjà cachée. Rien n'est écrit ici : l'appli a pu être relancée entre-temps,
     /// et le prochain démarrage relira le fichier partagé.
     pub(super) fn synchro_de_fin(&self) {
+        if let Some(e) = self.echange() {
+            if self.lien.commun.as_ref() != Some(&self.abos) {
+                let _ = e.fait(true);
+            }
+            return;
+        }
         let (Some(compte), Some(secret)) = (&self.reg.synchro, &self.lien.secret) else { return };
         if self.lien.commun.as_ref() == Some(&self.abos) {
             return;
@@ -376,10 +535,11 @@ impl App {
 
     /// La ligne sous « Synchronisation » dans les réglages.
     pub(super) fn etat_synchro(&self) -> String {
-        let Some(c) = &self.reg.synchro else {
-            return tr("Retrouve tes flux, tes articles lus et à lire plus tard sur toutes tes machines.").into();
+        let ou = match (&self.reg.dossier, &self.reg.synchro) {
+            (Some(l), _) => l.chemin.display().to_string(),
+            (None, Some(c)) => c.affiche(),
+            (None, None) => return tr("Ces connexions disparaîtront à la prochaine version. Préfère le dossier ci-dessus.").into(),
         };
-        let ou = c.affiche();
         match (&self.lien.erreur, self.lien.derniere) {
             _ if self.lien.en_cours => f!("{}. Synchronisation…", ou),
             (Some(e), _) => format!("{ou}. {}", erreur(e)),
@@ -432,6 +592,33 @@ impl App {
         } else if r.valide {
             self.demande_acces(ctx);
         }
+    }
+}
+
+/// Une copie de ce qu'il faut pour échanger avec le dossier.
+struct Echange {
+    lieu: Lieu,
+    parti: Abonnements,
+    commun: Option<Abonnements>,
+    presents: HashSet<String>,
+    articles: Vec<(Article, bool)>,
+    refaire: HashSet<String>,
+    liens: HashMap<String, String>,
+}
+
+impl Echange {
+    fn fait(&self, presse: bool) -> Result<dossier::Bilan, String> {
+        dossier::synchronise(&dossier::Demande {
+            lieu: &self.lieu,
+            local: &self.parti,
+            base: self.commun.as_ref(),
+            presents: &self.presents,
+            articles: &self.articles,
+            refaire: &self.refaire,
+            liens: &self.liens,
+            blocs: &|a| App::blocs_de(a, false),
+            presse,
+        })
     }
 }
 

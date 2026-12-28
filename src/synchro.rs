@@ -105,19 +105,25 @@ pub struct Fiche {
     pub date: i64,
     #[serde(default)]
     pub image: Option<String>,
+    /// Texte lu dans une note du dossier Oto Reader.
+    #[serde(skip)]
+    pub html: Option<String>,
 }
 
 pub type Fiches = BTreeMap<String, Fiche>;
 
 impl Fiche {
     pub fn de(a: &Article) -> Self {
-        Self { flux: a.flux.clone(), source: a.source.clone(), titre: a.titre.clone(), lien: a.lien.clone(), date: a.date, image: a.image.clone() }
+        Self { flux: a.flux.clone(), source: a.source.clone(), titre: a.titre.clone(), lien: a.lien.clone(), date: a.date, image: a.image.clone(), html: None }
     }
 
     pub fn article(&self, id: &str) -> Article {
         let f = self.clone();
         let web = |u: &String| u.starts_with("https://") || u.starts_with("http://");
-        Article { id: id.into(), flux: f.flux, source: f.source, titre: f.titre, lien: f.lien.filter(web), date: f.date, html: String::new(), complet: None, image: f.image.filter(web) }
+        let (lien, html) = (f.lien.filter(web), f.html.unwrap_or_default());
+        // le flux pourrait remplacer ce texte par un extrait
+        let complet = Some(html.clone()).filter(|h| !h.is_empty() && !crate::complet::est_extrait(&crate::texte::blocs(h, lien.as_deref())));
+        Article { id: id.into(), flux: f.flux, source: f.source, titre: f.titre, lien, date: f.date, html, complet, image: f.image.filter(web) }
     }
 }
 

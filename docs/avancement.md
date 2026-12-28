@@ -41,6 +41,8 @@ icon: LiListChecks
 - [x] Ajout : barre de lecture en molettes, curseur de largeur du texte, clics des commandes sous Windows (0.4.0)
 - [x] DotReader devient Oto Reader (0.5.0)
 - [x] Ajout : icônes des sites, flux silencieux séparés des flux morts, nouvel essai après une panne du serveur, liste d'articles à fonds alternés, deux flèches à la place de la molette crantée, retour aux articles d'un clic sur un flux (1.0.0)
+- [x] Ajout : [dossier Oto Reader](dossier.md), à la façon d'Obsidian, et migration depuis les connexions (1.1.0)
+- [ ] Retirer les connexions Nextcloud, FTP et Google Drive, à la version qui suit
 - [ ] Microsoft Store : code et paquet prêts sur la branche `microsoft-store` ; compte, nom et essai à faire ([étapes](microsoft-store.md))
 
 ## Versions publiées
@@ -56,12 +58,13 @@ icon: LiListChecks
 | 0.4.0 | Molettes et sélecteurs dans la barre de lecture, curseur de largeur du texte, petits clics sous Windows |
 | 0.5.0 | DotReader devient Oto Reader |
 | 1.0.0 | Icônes des sites, flux silencieux distingués des flux morts, liste d'articles à fonds alternés, flèches article précédent et suivant |
+| 1.1.0 | Dossier Oto Reader : flux et articles à lire plus tard en fichiers ordinaires, à la façon d'Obsidian |
 
 La 0.1.2 n'a pas été publiée.
 
 ## À vérifier en vrai
 
-- La synchronisation avec un vrai compte Nextcloud.
+- Le [dossier Oto Reader](dossier.md) entre deux vraies machines, par Nextcloud.
 - Oto Reader sur le ThinkPad sous Fedora, mise à jour comprise.
 - Les textes anglais, espagnols et allemands, à faire relire par des personnes dont c'est la langue.
 

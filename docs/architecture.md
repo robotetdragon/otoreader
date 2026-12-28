@@ -3,7 +3,7 @@ title: Architecture
 date: 2026-12-20
 tags: [oto-reader, architecture]
 icon: LiNetwork
-sources: [src/main.rs, src/complet.rs, src/images.rs, src/formats.rs, src/suivi.rs, src/note.rs, src/opml.rs, src/app.rs, src/modele.rs, src/reseau.rs, src/recherche.rs, src/fusion.rs, src/synchro.rs, src/app/liaison.rs, src/app/trouves.rs, src/texte.rs, src/css.rs, src/lecture.rs, src/dessin.rs, src/theme.rs, src/systeme.rs, src/icone.rs, src/essai.rs, build.rs]
+sources: [src/main.rs, src/complet.rs, src/images.rs, src/formats.rs, src/suivi.rs, src/note.rs, src/opml.rs, src/app.rs, src/modele.rs, src/reseau.rs, src/recherche.rs, src/fusion.rs, src/dossier.rs, src/synchro.rs, src/app/liaison.rs, src/app/trouves.rs, src/texte.rs, src/css.rs, src/lecture.rs, src/dessin.rs, src/theme.rs, src/systeme.rs, src/icone.rs, src/essai.rs, build.rs]
 ---
 
 # Architecture
@@ -19,13 +19,14 @@ Un seul exécutable en Rust, avec egui/eframe 0.29 comme Oto Player.
 | `src/modele.rs` | Abonnements, articles, réglages, fusion et fichiers JSON |
 | `src/complet.rs` | Texte complet tiré de la page ([Lecture intégrée](lecture-integree.md)) |
 | `src/images.rs` | Téléchargement et cache des images et vignettes |
-| `src/note.rs` | [Export en Markdown](export-markdown.md) |
+| `src/note.rs` | [Export en Markdown](export-markdown.md), écriture et relecture des notes |
 | `src/opml.rs` | Import et export de la liste des flux |
 | `src/formats.rs` | Décodage : formats courants, AVIF, SVG, animations |
 | `src/suivi.rs` | Santé des flux ([Gestion des flux](gestion-des-flux.md)) |
 | `src/copies.rs` | [Copies de sécurité](copies-de-securite.md) |
 | `src/reseau.rs` | Téléchargement, lecture RSS / Atom, encodages |
 | `src/recherche.rs` | Recherche des flux d'un site ([Gestion des flux](gestion-des-flux.md)) |
+| `src/dossier.rs` | [Dossier Oto Reader](dossier.md) : `flux.json`, notes et articles lus |
 | `src/synchro.rs` | [Synchronisation](synchronisation.md) : fichier partagé, trousseau, et un module par service |
 | `src/fusion.rs` | Réunion des listes de deux machines |
 | `src/masque.rs` | Mots masqués, cherchés dans les titres |

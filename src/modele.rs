@@ -1,5 +1,6 @@
 //! Les données : abonnements, articles en cache, réglages, et leur stockage en JSON.
 
+use crate::dossier::Lieu;
 use crate::suivi::Suivis;
 use crate::synchro::Compte;
 use crate::langue::{self, Langue};
@@ -304,6 +305,8 @@ pub struct Reglages {
     pub notes: Option<PathBuf>,
     /// Compte Nextcloud relié à cette machine.
     pub synchro: Option<Compte>,
+    /// Dossier Oto Reader de cette machine. Il remplace le compte ci-dessus.
+    pub dossier: Option<Lieu>,
 }
 
 impl Default for Reglages {
@@ -331,6 +334,7 @@ impl Default for Reglages {
             copies: None,
             notes: None,
             synchro: None,
+            dossier: None,
         }
     }
 }
@@ -510,7 +514,7 @@ pub fn ecrit<T: Serialize + ?Sized>(chemin: &Path, v: &T) -> std::io::Result<()>
     ecrit_octets(chemin, &serde_json::to_vec(v)?)
 }
 
-fn ecrit_octets(chemin: &Path, octets: &[u8]) -> std::io::Result<()> {
+pub fn ecrit_octets(chemin: &Path, octets: &[u8]) -> std::io::Result<()> {
     if let Some(d) = chemin.parent() {
         std::fs::create_dir_all(d)?;
     }
