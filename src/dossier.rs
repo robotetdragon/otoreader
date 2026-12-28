@@ -126,11 +126,12 @@ fn lit_liste(f: &Path) -> Result<Option<Liste>, String> {
     serde_json::from_value(v).map(Some).map_err(illisible)
 }
 
-/// Un nom de sous-dossier venu d'un fichier ne doit pas mener ailleurs.
+/// Un nom de sous-dossier venu d'un fichier ne doit pas mener ailleurs, sur aucun système :
+/// Linux accepte « C:\ » comme nom, pas Windows.
 fn nom_sur(nom: &str, defaut: &str) -> String {
     let mut c = Path::new(nom).components();
     let simple = matches!((c.next(), c.next()), (Some(Component::Normal(n)), None) if n == nom);
-    if simple && !nom.starts_with('.') { nom.into() } else { defaut.into() }
+    if simple && !nom.starts_with('.') && !nom.contains(['/', '\\', ':']) { nom.into() } else { defaut.into() }
 }
 
 fn json(d: &Path, debut: impl Fn(&str) -> bool) -> Vec<PathBuf> {
@@ -599,6 +600,7 @@ mod tests {
         assert_eq!(prepare(&d.join("Oto Reader")).unwrap(), d.join("Oto Reader"));
         assert_eq!(nom_sur("../ailleurs", "x"), "x");
         assert_eq!(nom_sur("C:\\", "x"), "x");
+        assert_eq!(nom_sur("a\\b", "x"), "x");
         assert_eq!(nom_sur("Lire", "x"), "Lire");
         std::fs::remove_dir_all(d).unwrap();
     }
