@@ -82,6 +82,8 @@ pub enum Signe<'a> {
     Garde(bool),
     /// Flèche qui descend dans un bac.
     Exporte,
+    /// Flèche pleine, vers le haut si vrai.
+    Fleche(bool),
     Texte(&'a str),
     /// Texte avec un voyant.
     Voyant(&'a str, bool),
@@ -142,6 +144,7 @@ pub fn touche(ui: &Ui, p: &Pal, r: Rect, nom: &str, bulle: &str, s: Signe, ton: 
             let bac = [vec2(-6.5, 2.8), vec2(-6.5, 6.5), vec2(6.5, 6.5), vec2(6.5, 2.8)];
             trait_net(ui, &bac.map(|v| c + v), encre);
         }
+        Signe::Fleche(haut) => triangle(ui, c, if haut { -1.0 } else { 1.0 }, encre),
         Signe::Texte(t) => {
             peintre.text(c, Align2::CENTER_CENTER, t, theme::sans(if t == "Aa" { 15.5 } else { 13.5 }), encre);
         }
@@ -408,67 +411,3 @@ pub fn molette(ui: &Ui, p: &Pal, c: Pos2, rayon: f32, g: &Reglage, defile: f32, 
     (Some(rang).filter(|r| *r != g.rang), tenue)
 }
 
-/// Molette crantée, sans fin : la moitié gauche recule d'un cran, la droite avance.
-/// `tours` compte les crans déjà faits. Rend les crans à faire, et vrai tant que la souris la tient.
-#[allow(clippy::too_many_arguments)]
-pub fn molette_crantee(ui: &Ui, p: &Pal, z: Rect, rayon: f32, noms: [&str; 2], bulles: [&str; 2], tours: i32, defile: f32, actif: bool) -> (i32, bool) {
-    let c = z.center();
-    let (mut pas, mut tenue) = (0, false);
-    let mut focus = None;
-    let mut survols = [false; 2];
-    for (i, demi) in [Rect::from_min_max(z.min, Pos2::new(c.x, z.bottom())), Rect::from_min_max(Pos2::new(c.x, z.top()), z.max)].into_iter().enumerate() {
-        let id = ui.id().with(("crantee", i));
-        let mut rep = ui.interact(demi, id, if actif { Sense::click_and_drag() } else { Sense::hover() });
-        if !actif {
-            continue;
-        }
-        rep = rep.on_hover_cursor(CursorIcon::PointingHand);
-        if !rep.dragged() {
-            rep = rep.on_hover_text(bulles[i]);
-        }
-        rep.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, noms[i]));
-        survols[i] = rep.hovered();
-        tenue |= rep.hovered() || rep.dragged();
-        if rep.clicked() {
-            pas += if i == 0 { -1 } else { 1 };
-        }
-        let d = rep.drag_delta();
-        pas += glisse(ui, id.with("glisse"), &rep, d.x + d.y, 28.0);
-        if rep.hovered() {
-            // la molette vers le bas avance, comme dans la liste
-            pas -= crans(ui, id.with("defile"), defile);
-        }
-        if rep.has_focus() {
-            focus = Some(rep);
-        }
-    }
-    let peintre = ui.painter();
-    let tour = ui.ctx().animate_value_with_time(ui.id().with("crantee"), tours as f32 * 24.0, 0.12);
-    if !p.sombre {
-        peintre.circle_filled(c + vec2(0.0, 2.0), rayon + 1.0, p.ombre);
-    }
-    let dir = |deg: f32| {
-        let a = deg.to_radians();
-        vec2(a.cos(), a.sin())
-    };
-    let dents = 40;
-    for i in 0..dents {
-        let v = dir(tour + i as f32 * 360.0 / dents as f32);
-        peintre.line_segment([c + v * (rayon - 2.0), c + v * (rayon + 1.0)], Stroke::new(1.5_f32, p.noir));
-    }
-    peintre.circle_filled(c, rayon - 1.0, p.noir);
-    peintre.circle_filled(c, rayon * 0.74, p.trou);
-    let v = dir(tour - 90.0);
-    peintre.line_segment([c + v * rayon * 0.34, c + v * rayon * 0.7], Stroke::new(2.0_f32, p.repere));
-    // les flèches seulement s'il y a la place de part et d'autre
-    let x = (z.width() / 2.0 + rayon) / 2.0;
-    if z.width() / 2.0 - rayon > 14.0 {
-        for (i, s) in [-1.0, 1.0].into_iter().enumerate() {
-            triangle(ui, c + vec2(x * s, 0.0), s, if survols[i] { p.ink } else { p.dim });
-        }
-    }
-    if let Some(rep) = focus {
-        contour_focus(ui, p, &rep, rond::MOYEN);
-    }
-    (pas, tenue)
-}

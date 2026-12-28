@@ -14,7 +14,7 @@
 
     <Icon Id="dotreader.ico" SourceFile="$(var.Ico)" />
     <Property Id="ARPPRODUCTICON" Value="dotreader.ico" />
-    <Property Id="ARPURLINFOABOUT" Value="https://github.com/robotetdragon/dotreader" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/robotetdragon/otoreader" />
     <Property Id="ARPNOMODIFY" Value="1" />
 
     <StandardDirectory Id="ProgramFiles64Folder">

@@ -1,6 +1,6 @@
 ---
 title: Avancement
-date: 2026-12-20
+date: 2026-12-28
 tags: [oto-reader, suivi]
 icon: LiListChecks
 ---
@@ -39,7 +39,9 @@ icon: LiListChecks
 - [x] Fiabilité (0.3.0) : une seule fenêtre à la fois, écritures retentées après un échec, fichier inaccessible jamais écrasé, état lu / non lu gardé après une restauration avec synchro, téléchargement limité à 60 s, vignettes ratées redemandées, OPML en ISO-8859-1
 - [x] Ajout : CSS des articles, menu en bas de la colonne des flux, design system commun avec Oto Player (0.3.0)
 - [x] Ajout : barre de lecture en molettes, curseur de largeur du texte, clics des commandes sous Windows (0.4.0)
-- [x] DotReader devient Oto Reader (non publié)
+- [x] DotReader devient Oto Reader (0.5.0)
+- [x] Ajout : icônes des sites, flux silencieux séparés des flux morts, nouvel essai après une panne du serveur, liste d'articles à fonds alternés, deux flèches à la place de la molette crantée, retour aux articles d'un clic sur un flux (1.0.0)
+- [ ] Microsoft Store : code et paquet prêts sur la branche `microsoft-store` ; compte, nom et essai à faire ([étapes](microsoft-store.md))
 
 ## Versions publiées
 
@@ -52,6 +54,8 @@ icon: LiListChecks
 | 0.2.1 | Colonnes redimensionnables qui se replient, synchronisation au retour sur l'appli |
 | 0.3.0 | CSS des articles, menu en bas de la colonne des flux, icônes et textes retouchés, données plus sûres |
 | 0.4.0 | Molettes et sélecteurs dans la barre de lecture, curseur de largeur du texte, petits clics sous Windows |
+| 0.5.0 | DotReader devient Oto Reader |
+| 1.0.0 | Icônes des sites, flux silencieux distingués des flux morts, liste d'articles à fonds alternés, flèches article précédent et suivant |
 
 La 0.1.2 n'a pas été publiée.
 
@@ -66,6 +70,5 @@ La 0.1.2 n'a pas été publiée.
 - Rechercher un article dans les titres et les textes.
 - Regrouper les articles de plusieurs sites sur une même actualité.
 - Rouvrir un long article là où il a été quitté.
-- Un certificat de signature de code, pour que Windows n'affiche plus d'avertissement.
 
 Related: [Cahier des charges](cahier-des-charges.md), [Décisions](decisions.md)

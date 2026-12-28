@@ -14,6 +14,18 @@ const CACHE_MAX: u64 = 200 * 1024 * 1024;
 /// Vignettes gardées en mémoire avant de libérer celles qu'on ne voit plus.
 const VIGNETTES_MAX: usize = 600;
 
+/// Un site sans icône n'est pas redemandé avant ce délai.
+const SANS_ICONE: std::time::Duration = std::time::Duration::from_secs(7 * 86_400);
+
+/// Ce qu'on tire d'une adresse.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Genre {
+    Entiere,
+    Vignette,
+    /// L'adresse est celle du site, pas celle de l'icône.
+    Favicon,
+}
+
 pub struct Anim {
     images: Vec<(Arc<ColorImage>, f64)>,
     total: f64,
@@ -50,7 +62,7 @@ pub struct Images {
 }
 
 impl Images {
-    pub fn new(client: Option<Client>, dossier: PathBuf, ctx: &Context, vignettes: bool) -> Self {
+    pub fn new(client: Option<Client>, dossier: PathBuf, ctx: &Context, genre: Genre) -> Self {
         let (travaux, rx) = channel::<Travail>();
         let (tx, recues) = channel();
         let voulues = Arc::new(Mutex::new(HashSet::<String>::new()));
@@ -69,10 +81,13 @@ impl Images {
                 }
                 // une image piégée ne doit pas arrêter ce thread
                 let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    if genre == Genre::Favicon {
+                        return formats::favicon(&favicon(client.as_ref(), &dossier, &t.url)?);
+                    }
                     let octets = fichier(client.as_ref(), &dossier, &t.url)?;
-                    match (t.affiche, vignettes) {
-                        (false, _) => None,
-                        (_, true) => formats::vignette(&octets),
+                    match genre {
+                        _ if !t.affiche => None,
+                        Genre::Vignette => formats::vignette(&octets),
                         _ => formats::decode(&octets),
                     }
                 }))
@@ -200,23 +215,47 @@ fn nom(url: &str) -> String {
 fn fichier(client: Option<&Client>, dossier: &Path, url: &str) -> Option<Vec<u8>> {
     let chemin = dossier.join(nom(url));
     if let Ok(o) = std::fs::read(&chemin) {
-        // date de dernier usage, pour le ménage
-        if let Ok(f) = std::fs::File::options().write(true).open(&chemin) {
-            let _ = f.set_modified(std::time::SystemTime::now());
-        }
+        touche(&chemin);
         return Some(o);
     }
     let o = reseau::image(client?, url)?;
     if !formats::reconnu(&o) {
         return None;
     }
+    range(dossier, &chemin, &o);
+    Some(o)
+}
+
+/// L'icône d'un site. Un fichier vide retient qu'il n'en a pas.
+fn favicon(client: Option<&Client>, dossier: &Path, site: &str) -> Option<Vec<u8>> {
+    let chemin = dossier.join(nom(&format!("favicon:{site}")));
+    match std::fs::read(&chemin) {
+        Ok(o) if !o.is_empty() => {
+            touche(&chemin);
+            return Some(o);
+        }
+        Ok(_) if chemin.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().map_or(true, |d| d < SANS_ICONE)) => return None,
+        _ => {}
+    }
+    let o = reseau::favicon(client?, site).ok()?;
+    range(dossier, &chemin, o.as_deref().unwrap_or_default());
+    o
+}
+
+/// Date de dernier usage, pour le ménage.
+fn touche(chemin: &Path) {
+    if let Ok(f) = std::fs::File::options().write(true).open(chemin) {
+        let _ = f.set_modified(std::time::SystemTime::now());
+    }
+}
+
+fn range(dossier: &Path, chemin: &Path, o: &[u8]) {
     // nom provisoire propre au thread : deux demandes de la même image ne se gênent pas
-    let tmp = dossier.join(format!("{}-{:?}.tmp", nom(url), std::thread::current().id()));
-    let ecrit = std::fs::create_dir_all(dossier).and_then(|_| std::fs::write(&tmp, &o)).and_then(|_| std::fs::rename(&tmp, &chemin));
+    let tmp = chemin.with_extension(format!("{:?}.tmp", std::thread::current().id()));
+    let ecrit = std::fs::create_dir_all(dossier).and_then(|_| std::fs::write(&tmp, o)).and_then(|_| std::fs::rename(&tmp, chemin));
     if ecrit.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
-    Some(o)
 }
 
 /// Efface les images les moins récentes quand le cache déborde, sauf celles à garder.

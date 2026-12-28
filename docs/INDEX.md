@@ -29,6 +29,7 @@ Oto Reader est un lecteur RSS de bureau en Rust, synchronisé entre machines par
 
 - [Compilation et essais](compilation.md) : construire l'appli et la piloter pour la tester.
 - [Publication](publication.md) : la clé de signature, l'installateur, l'archive Linux, et comment sortir une version.
+- [Microsoft Store](microsoft-store.md) : étude du passage en MSIX, pour une appli signée par Microsoft.
 - [Journal des problèmes](journal-des-problemes.md) : causes et corrections, à lire avant de simplifier.
 - [Avancement](avancement.md) : les étapes faites et à faire.
 - [Tableau de bord](tableau-de-bord.md) : vues Dataview, dans Obsidian seulement.

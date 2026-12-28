@@ -14,19 +14,19 @@ Validée sur la [maquette interactive](maquettes/maquette.html), puis écrite en
 
 - **Barre de titre** : nom de l'appli, heure de la dernière actualisation (un clic actualise) ou nombre de flux injoignables (un clic [les montre](gestion-des-flux.md#flux-en-panne)). À droite, une [nouvelle version](mise-a-jour.md) s'annonce avec son bouton **Mettre à jour**.
 - **Flux** à gauche, avec le compteur de non lus. Un flux ou un dossier sans rien à lire est masqué, sauf s'il est choisi ; « Gérer les flux » les montre tous. Si les articles lus sont affichés, leurs flux le sont aussi. « Tous les flux » et « À lire plus tard » sont en tête. En bas, un seul bouton **Menu** regroupe « Ajouter un flux », « Gérer les flux » et « Réglages » ; tant qu'il n'y a aucun flux, « Ajouter un flux » reste aussi visible au-dessus.
-- **Articles** au centre, du plus récent au plus ancien. La première image de l'article s'affiche à droite du titre. Un point d'accent marque les non lus. Un article qui sort par le haut quand on fait défiler la liste passe en lu, et les derniers aussi une fois arrivé au bout. Dans « À lire plus tard », seul un article ouvert passe en lu.
+- **Articles** au centre, du plus récent au plus ancien. La première image de l'article s'affiche à droite du titre. Un article sur deux a un fond gris discret, pour séparer les lignes. Un point d'accent marque les non lus. Un article qui sort par le haut quand on fait défiler la liste passe en lu, et les derniers aussi une fois arrivé au bout. Dans « À lire plus tard », seul un article ouvert passe en lu.
   Les articles lus sont masqués. Ceux qu'on vient de lire restent en place, grisés, et partent quand on clique dans la colonne des flux, qu'on actualise ou qu'on relance l'appli : la liste ne bouge pas sous la souris. « À lire plus tard » montre toujours tout. Un réglage permet d'afficher tous les articles lus.
   Les « Mots masqués » des réglages cachent les articles dont le titre les contient, sauf dans « À lire plus tard ». Ils sont comparés en mots entiers, sans tenir compte des accents, des majuscules ni du pluriel : « promo » ne masque pas « promotion ».
   « Tout marquer lu », dans la barre du haut, marque la liste affichée : tous les flux, un dossier ou un flux. « Annuler » reste affiché 7 secondes. Un défilement qui marque 10 articles ou plus propose « Annuler » pendant 7 secondes. Un article remis en non lu à la main n'est plus repris par le défilement jusqu'à la fermeture de l'appli. Au survol, un marque-page garde l'article pour plus tard sans l'ouvrir ; il reste visible sur les articles gardés.
 - **Lecture** à droite, sur toute la hauteur, sans aucune commande visible par défaut.
 - **Colonnes redimensionnables** : on glisse l'espace entre deux colonnes pour élargir celle de gauche (flux 160 à 480 px, articles 220 à 900 px). La largeur est gardée en part de la fenêtre et suit donc ses changements de taille. Tirée bien en deçà de son minimum, une colonne se replie et ne laisse qu'un trait : un clic dessus la rouvre. Un double clic sur l'espace rend la largeur automatique. La lecture garde toujours au moins 360 px ; quand la place manque, la liste rétrécit d'abord, puis les flux.
 
-Un flux se supprime seulement dans « Gérer les flux », pour éviter un clic malheureux. Le nombre de flux morts s'affiche à côté, dans le menu. Les réglages s'ouvrent à la place de la lecture, avec le numéro de version en haut à droite.
+Un flux se supprime seulement dans « Gérer les flux », pour éviter un clic malheureux. Le nombre de flux morts s'affiche à côté, dans le menu. Les réglages s'ouvrent à la place de la lecture, avec le numéro de version en haut à droite. Un clic sur un article ou sur un flux ramène aux articles, depuis les réglages comme depuis « Gérer les flux ».
 
 ## Lecture épurée
 
 - Les touches apparaissent quand la souris entre dans les 76 premiers pixels du panneau. Elles disparaissent 350 ms après le départ de la souris. Un petit trait gris rappelle leur présence.
-- **Molette crantée**, à gauche : un cran vers la droite ouvre l'article suivant, un cran vers la gauche le précédent. On la tourne avec la molette de la souris, en glissant, ou d'un clic sur sa moitié droite ou gauche. Un seul article par cran et une pause de 150 ms entre deux, pour que l'élan d'un pavé tactile ne marque pas lus trop d'articles.
+- **Deux flèches**, à gauche : l'article précédent et l'article suivant, comme K et J.
 - **Molette de taille**, à droite : la taille du texte, écrite dessous.
 - Quand le panneau est étroit, les touches rétrécissent et « Plus tard » devient un marque-page.
 - Elles se posent dans la marge du haut : le texte ne bouge pas.
@@ -53,7 +53,7 @@ La densité règle les flux et les articles. Un lien rétablit les réglages d'o
 
 ## Sons
 
-Chaque cran d'une molette ou du curseur fait un petit clic, un peu plus aigu vers le haut. La molette crantée, les sélecteurs et les touches ont chacun le leur ; une touche en a deux, à l'appui et au relâché. Une commande en butée reste muette. « Sons des commandes », dans les réglages, les coupe.
+Chaque cran d'une molette ou du curseur fait un petit clic, un peu plus aigu vers le haut. Les sélecteurs et les touches ont chacun le leur ; une touche en a deux, à l'appui et au relâché. Une commande en butée reste muette. « Sons des commandes », dans les réglages, les coupe.
 
 - `src/son.rs` les fabrique par calcul : un bruit d'une demi-milliseconde, puis trois résonances vite éteintes. Aucun fichier audio.
 - La sortie audio s'ouvre quand la souris arrive sur une commande et se ferme après 4 secondes sans usage : ouverte, elle empêcherait la mise en veille.

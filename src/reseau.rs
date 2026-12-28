@@ -13,6 +13,8 @@ const DUREE_MAX: Duration = Duration::from_secs(60);
 
 pub struct Lu {
     pub titre: String,
+    /// Racine du site, annoncée par le flux : « https://ex.fr/ ».
+    pub site: Option<String>,
     pub articles: Vec<Brut>,
 }
 
@@ -127,7 +129,8 @@ pub fn analyse(corps: &[u8], base: &str) -> Option<Lu> {
         })
         .collect();
     let titre = f.title.map(|t| texte::ligne(&t.content)).unwrap_or_default();
-    Some(Lu { titre, articles })
+    let site = f.links.iter().filter(|l| l.rel.as_deref().map_or(true, |r| r == "alternate")).find_map(|l| racine(&l.href));
+    Some(Lu { titre, site, articles })
 }
 
 /// L'image jointe à un article, quand le flux la donne à part du texte.
@@ -148,8 +151,70 @@ fn illustration(media: &[feed_rs::model::MediaObject]) -> Option<String> {
     grande.or(vignette).filter(|u| u.starts_with("http"))
 }
 
+/// « https://ex.fr/blog/ » devient « https://ex.fr/ ».
+pub fn racine(url: &str) -> Option<String> {
+    let u = Url::parse(url).ok().filter(|u| matches!(u.scheme(), "http" | "https"))?;
+    Some(format!("{}/", u.origin().ascii_serialization()))
+}
+
+/// L'icône d'un site, ou `None` s'il n'en a pas. Erreur si le site est injoignable.
+pub fn favicon(c: &Client, site: &str) -> Result<Option<Vec<u8>>, String> {
+    let mut v = match page(c, site) {
+        Ok((u, html)) => Url::parse(&u).map(|u| icones(&html, &u)).unwrap_or_default(),
+        // la page est refusée, mais l'icône ne l'est pas forcément
+        Err(e) if e.starts_with("Le site répond") => vec![],
+        Err(e) => return Err(e),
+    };
+    v.truncate(3);
+    v.extend(Url::parse(site).and_then(|u| u.join("/favicon.ico")));
+    Ok(v.iter().filter_map(|u| image(c, u.as_str())).find(|o| crate::formats::favicon(o).is_some()))
+}
+
+/// Les icônes annoncées par une page, les plus nettes d'abord.
+fn icones(html: &str, base: &Url) -> Vec<Url> {
+    let doc = scraper::Html::parse_document(html);
+    let sel = scraper::Selector::parse("link[rel][href]").expect("sélecteur constant");
+    let mut v: Vec<(u8, Url)> = doc
+        .select(&sel)
+        .filter_map(|e| {
+            let a = |n| e.value().attr(n).unwrap_or("").to_ascii_lowercase();
+            let rel = a("rel");
+            let est = |n: &str| rel.split_whitespace().any(|r| r == n);
+            let pomme = est("apple-touch-icon") || est("apple-touch-icon-precomposed");
+            if !(est("icon") || pomme) {
+                return None;
+            }
+            let u = base.join(e.value().attr("href")?).ok().filter(|u| matches!(u.scheme(), "http" | "https"))?;
+            let cote: Option<u32> = a("sizes").split('x').next().and_then(|n| n.trim().parse().ok());
+            let rang = match cote {
+                Some(32..=256) if !pomme => 0,
+                _ if u.path().ends_with(".svg") => 1,
+                _ if pomme => 2,
+                None => 3,
+                Some(_) => 4,
+            };
+            Some((rang, u))
+        })
+        .collect();
+    v.sort_by_key(|(r, _)| *r);
+    v.into_iter().map(|(_, u)| u).collect()
+}
+
+/// Une panne du serveur qui passe souvent en réessayant : YouTube répond ainsi une fois sur deux.
+fn passagere(erreur: &str) -> bool {
+    ["500", "502", "503", "504"].iter().any(|n| erreur.ends_with(&format!("erreur {n}.")))
+}
+
 pub fn lit_flux(c: &Client, url: &str) -> Result<Lu, String> {
-    let p = telecharge(c, url)?;
+    let mut r = telecharge(c, url);
+    for s in [1, 2, 3, 4] {
+        if !r.as_ref().is_err_and(|e| passagere(e)) {
+            break;
+        }
+        std::thread::sleep(Duration::from_secs(s));
+        r = telecharge(c, url);
+    }
+    let p = r?;
     analyse(&p.corps, p.url.as_str()).ok_or_else(|| "Cette adresse ne contient pas de flux lisible.".into())
 }
 
@@ -236,6 +301,24 @@ mod tests {
     }
 
     #[test]
+    fn icones_dans_la_page() {
+        let h = r##"<head><link rel="mask-icon" href="/m.svg"><link rel="shortcut icon" href="/f.ico"><link rel="icon" sizes="16x16" href="/16.png">
+            <link rel="apple-touch-icon" href="/a.png"><link rel="icon" href="data:image/png;base64,AA"><link rel="icon" sizes="32x32" href="//cdn.fr/32.png"><link rel="icon" sizes="any" href="s.svg"></head>"##;
+        let v = icones(h, &Url::parse("https://ex.fr/").unwrap());
+        let v: Vec<_> = v.iter().map(|u| u.as_str()).collect();
+        assert_eq!(v, ["https://cdn.fr/32.png", "https://ex.fr/s.svg", "https://ex.fr/a.png", "https://ex.fr/f.ico", "https://ex.fr/16.png"]);
+        assert_eq!(racine("http://ex.fr:81/blog/?a=1").as_deref(), Some("http://ex.fr:81/"));
+        assert_eq!(racine("/blog"), None);
+    }
+
+    #[test]
+    fn reessaie_les_pannes_du_serveur() {
+        assert!(passagere("Le site répond par une erreur 503."));
+        assert!(!passagere("Le site répond par une erreur 404."));
+        assert!(!passagere("Site injoignable. Vérifie l’adresse et ta connexion."));
+    }
+
+    #[test]
     fn annonces_dans_la_page() {
         let h = r#"<head><link rel="alternate" type="application/rss+xml" title="Comments Feed" href="/comments/feed/">
             <link rel="alternate" type="application/rss+xml" title="Ex" href="/feed/"><link rel="stylesheet" type="text/css" href="a.css"></head>"#;
@@ -249,6 +332,7 @@ mod tests {
             <item><title>A &amp;amp; B</title><link>https://ex.fr/1</link><guid>g1</guid><pubDate>Sat, 19 Dec 2026 12:37:00 +0000</pubDate><description>&lt;p&gt;Salut&lt;/p&gt;</description></item></channel></rss>"#;
         let l = analyse(rss.as_bytes(), "https://ex.fr/feed").unwrap();
         assert_eq!((l.titre.as_str(), l.articles.len()), ("Ex", 1));
+        assert_eq!(l.site.as_deref(), Some("https://ex.fr/"));
         let a = &l.articles[0];
         assert_eq!((a.id.as_str(), a.titre.as_str(), a.lien.as_deref()), ("g1", "A & B", Some("https://ex.fr/1")));
         assert_eq!(a.date, Some(1797683820));

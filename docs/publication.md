@@ -32,7 +32,7 @@ cargo install rsign2 --locked
 ```
 
 ```powershell
-rsign generate -E --unencrypted -p D:\Nextcloud\Dot\dotreader\dotreader.pub -s $HOME\dotreader.key
+rsign generate -E --unencrypted -p D:\Nextcloud\Dot\otoreader\dotreader.pub -s $HOME\dotreader.key
 ```
 
 `dotreader.pub` est publique et va dans le dépôt. `dotreader.key` est secrète : elle n'a pas de mot de passe, ne la partage avec personne.
@@ -43,7 +43,7 @@ rsign generate -E --unencrypted -p D:\Nextcloud\Dot\dotreader\dotreader.pub -s $
 ### 2. Confier la clé secrète à GitHub
 
 ```powershell
-Get-Content -Raw $HOME\dotreader.key | gh secret set MINISIGN_CLE --repo robotetdragon/dotreader
+Get-Content -Raw $HOME\dotreader.key | gh secret set MINISIGN_CLE --repo robotetdragon/otoreader
 ```
 
 ### 3. Facultatif : la clé Google
@@ -56,7 +56,7 @@ Pour que personne n'ait à créer la sienne, ajoute les secrets `DOTREADER_GOOGL
 2. Enregistre et envoie sur `main`. Attends que la fabrication soit verte.
 3. Pose l'étiquette et envoie-la : `git tag v0.2.0`, puis `git push origin v0.2.0`. La publication prend environ 20 minutes.
 
-Sans certificat payant, Windows SmartScreen peut avertir au premier lancement.
+Sans certificat reconnu, Windows SmartScreen peut avertir au premier lancement. Si le Contrôle intelligent des applications est actif, il bloque l'appli, sans bouton pour passer outre. La version du [Microsoft Store](microsoft-store.md) doit régler ce point ; son paquet est fabriqué en même temps que les autres fichiers, mais n'est pas publié sur GitHub.
 
 ## L'installateur
 

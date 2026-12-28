@@ -12,6 +12,8 @@ Au démarrage, Oto Reader demande à GitHub la dernière version publiée : une 
 
 Le réglage « Nouvelles versions » permet de ne plus chercher.
 
+Dans la version du [Microsoft Store](microsoft-store.md), tout ceci est coupé : le Store s'en charge.
+
 ## Après le clic
 
 1. Oto Reader télécharge le fichier qui convient : l'installateur s'il est dans Program Files, sinon l'archive. Sous Linux, seulement si le programme est dans le dossier personnel.

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-const VERSIONS: &str = "https://api.github.com/repos/robotetdragon/dotreader/releases/latest";
+const VERSIONS: &str = "https://api.github.com/repos/robotetdragon/otoreader/releases/latest";
 const TAILLE_MAX: u64 = 200 * 1024 * 1024;
 const COPIE: &str = "--mise-a-jour";
 pub const FAITE: &str = "--a-jour";
@@ -50,8 +50,9 @@ fn adresse() -> Option<String> {
 }
 
 /// Sans clé publique, aucun fichier ne peut être vérifié : l'appli ne propose rien.
+/// Installée par le Microsoft Store, elle est mise à jour par lui.
 pub fn possible() -> bool {
-    cle().is_some() && adresse().is_some()
+    !crate::systeme::dans_un_paquet() && cle().is_some() && adresse().is_some()
 }
 
 /// Le fichier publié qui convient à ce programme. Dans Program Files, seul l'installateur peut le remplacer.

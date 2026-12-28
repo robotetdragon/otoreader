@@ -19,6 +19,9 @@ pub struct Suivi {
     /// Début de la panne en cours.
     pub panne: Option<i64>,
     pub erreur: String,
+    /// Racine du site, pour son icône.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
 }
 
 pub type Suivis = BTreeMap<String, Suivi>;
@@ -37,7 +40,12 @@ pub enum Sante {
 
 impl Sante {
     pub fn mort(&self) -> bool {
-        matches!(self, Sante::NeRepondPlus(..) | Sante::Silencieux(_))
+        matches!(self, Sante::NeRepondPlus(..))
+    }
+
+    /// Il répond, mais ne publie plus : ce n'est pas un flux mort.
+    pub fn silencieux(&self) -> bool {
+        matches!(self, Sante::Silencieux(_))
     }
 }
 
@@ -46,8 +54,8 @@ fn du_site(erreur: &str) -> bool {
     erreur.starts_with("Le site répond") || erreur.starts_with("Cette adresse ne contient")
 }
 
-pub fn reussite(s: &mut Suivis, url: &str, t: i64) {
-    s.insert(url.into(), Suivi { reussi: Some(t), panne: None, erreur: String::new() });
+pub fn reussite(s: &mut Suivis, url: &str, t: i64, site: Option<String>) {
+    s.insert(url.into(), Suivi { reussi: Some(t), panne: None, erreur: String::new(), site });
 }
 
 /// À la fin d'une actualisation. Quand tout échoue, c'est sans doute la connexion :
@@ -110,7 +118,7 @@ mod tests {
         // la panne garde sa date de début
         echecs(&mut s, [(&u, &e500)].into_iter(), true, T + 4 * JOUR);
         assert_eq!(sante(s.get("u"), Some(T), T + 4 * JOUR), Sante::NeRepondPlus(T, e500));
-        reussite(&mut s, "u", T + 5 * JOUR);
+        reussite(&mut s, "u", T + 5 * JOUR, None);
         assert_eq!(sante(s.get("u"), Some(T), T + 5 * JOUR), Sante::Actif);
     }
 
@@ -118,10 +126,11 @@ mod tests {
     fn silences() {
         let mut s = Suivis::new();
         assert_eq!(sante(None, None, T), Sante::Inconnue);
-        reussite(&mut s, "u", T);
-        assert!(!sante(s.get("u"), Some(T - 100 * JOUR), T).mort());
+        reussite(&mut s, "u", T, None);
+        assert_eq!(sante(s.get("u"), Some(T - 100 * JOUR), T), Sante::Actif);
         assert_eq!(sante(s.get("u"), Some(T - 200 * JOUR), T), Sante::Silencieux(Some(T - 200 * JOUR)));
-        assert!(sante(s.get("u"), None, T).mort());
+        let vide = sante(s.get("u"), None, T);
+        assert!(vide.silencieux() && !vide.mort());
     }
 
     #[test]

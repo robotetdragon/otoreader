@@ -1,6 +1,6 @@
 ---
 title: Décisions
-date: 2026-12-26
+date: 2026-12-27
 tags: [oto-reader, decision]
 icon: LiScale
 ---
@@ -11,7 +11,7 @@ icon: LiScale
 
 | Sujet | Choix |
 |---|---|
-| Nom | Oto Reader, dossier `dotreader` |
+| Nom | Oto Reader, dossier `otoreader` |
 | Thèmes | Sombre à accent corail par défaut, clair à accent orange au choix |
 | Flux de départ | Next, LinuxFr.org, Korben |
 | Écran à points | Retiré après la première maquette : les listes prennent toute la hauteur |
@@ -45,8 +45,9 @@ icon: LiScale
 | Mots masqués | Cherchés dans le titre seulement, en mots entiers, au pluriel près ; propres à chaque machine |
 | Installateur Windows | Un MSI (WiX 5, comme Oto Player) dans Program Files ; les données restent dans `%APPDATA%\DotReader`, car une appli normale ne peut pas écrire dans Program Files |
 | Noms des fichiers publiés | `dotreader-…` plutôt que `lecteur-rss-…` du cahier des charges. Fixes désormais : les versions installées les cherchent sous ces noms |
-| Nom | Oto Reader depuis le 26 décembre 2026, DotReader avant. Seul le nom affiché change. Gardent l'ancien : les fichiers publiés, le dépôt, `%APPDATA%\DotReader`, le dossier de synchro `DotReader/`, l'entrée du trousseau, `dotreader.pub` et les variables `DOTREADER_…`. Sinon, les versions installées perdraient les mises à jour, les flux et la synchro |
-| Avertissement de Windows | Accepté : l'éviter demande un certificat de signature de code |
+| Nom | Oto Reader depuis le 26 décembre 2026, DotReader avant. Le nom affiché change, puis le dossier et le dépôt GitHub (`otoreader`) le 27 décembre. Gardent l'ancien : les fichiers publiés, `%APPDATA%\DotReader`, le dossier de synchro `DotReader/`, l'entrée du trousseau, `dotreader.pub` et les variables `DOTREADER_…`. Sinon, les versions installées perdraient les mises à jour, les flux et la synchro |
+| Avertissement de Windows | Accepté au départ. Depuis le 27 décembre, on vise le [Microsoft Store](microsoft-store.md), qui signe gratuitement : le Contrôle intelligent des applications bloque l'appli sans laisser le choix |
+| Nom dans le Store | Tenter « Oto Reader », malgré une appli « OtoReader » déjà présente |
 | Signature | `minisign` : un petit fichier à côté de chaque fichier publié, qui contient aussi la version |
 | Langues | Français, anglais, espagnol, allemand. Le français sert de clé dans le code ; un nouvel utilisateur reçoit trois flux de départ dans sa langue |
 | Méthode | Maquette validée avant d'écrire et de compiler le Rust |
