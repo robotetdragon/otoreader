@@ -57,7 +57,7 @@ icon: LiScale
 | Sujet | Choix |
 |---|---|
 | Sauvegarde | Un [dossier de fichiers ordinaires](dossier.md), comme Obsidian. Le transport est laissé à Nextcloud, Syncthing… |
-| Connexions Nextcloud, FTP et Google Drive | Gardées une version pour migrer, retirées à la suivante |
+| Connexions Nextcloud, FTP et Google Drive | Gardées le temps de migrer, 1.2.0 comprise, puis retirées |
 | Articles lus | Un fichier par machine, hors de `flux.json`, pour éviter les conflits |
 | Article retiré | Sa note va dans `Archives`, jamais effacée |
 | Relecture du dossier | Toutes les minutes plutôt qu'une surveillance du système : plus simple, et elle marche aussi sur un disque réseau |

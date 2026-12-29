@@ -1,6 +1,6 @@
 ---
 title: Avancement
-date: 2026-12-28
+date: 2026-12-29
 tags: [oto-reader, suivi]
 icon: LiListChecks
 ---
@@ -42,7 +42,8 @@ icon: LiListChecks
 - [x] DotReader devient Oto Reader (0.5.0)
 - [x] Ajout : icônes des sites, flux silencieux séparés des flux morts, nouvel essai après une panne du serveur, liste d'articles à fonds alternés, deux flèches à la place de la molette crantée, retour aux articles d'un clic sur un flux (1.0.0)
 - [x] Ajout : [dossier Oto Reader](dossier.md), à la façon d'Obsidian, et migration depuis les connexions (1.1.0)
-- [ ] Retirer les connexions Nextcloud, FTP et Google Drive, à la version qui suit
+- [x] Ajout : recherche d'articles, reprise d'un long article là où il a été quitté, flux en panne comptés dans le menu, logo dans la barre de titre (1.2.0)
+- [ ] Retirer les connexions Nextcloud, FTP et Google Drive, après la 1.2.0, qui les garde encore
 - [ ] Microsoft Store : code et paquet prêts sur la branche `microsoft-store` ; compte, nom et essai à faire ([étapes](microsoft-store.md))
 
 ## Versions publiées
@@ -59,6 +60,7 @@ icon: LiListChecks
 | 0.5.0 | DotReader devient Oto Reader |
 | 1.0.0 | Icônes des sites, flux silencieux distingués des flux morts, liste d'articles à fonds alternés, flèches article précédent et suivant |
 | 1.1.0 | Dossier Oto Reader : flux et articles à lire plus tard en fichiers ordinaires, à la façon d'Obsidian |
+| 1.2.0 | Recherche d'articles, reprise d'un long article là où il a été quitté, flux en panne comptés dans le menu, logo dans la barre de titre |
 
 La 0.1.2 n'a pas été publiée.
 
@@ -70,8 +72,6 @@ La 0.1.2 n'a pas été publiée.
 
 ## Idées proposées, pas décidées
 
-- Rechercher un article dans les titres et les textes.
 - Regrouper les articles de plusieurs sites sur une même actualité.
-- Rouvrir un long article là où il a été quitté.
 
 Related: [Cahier des charges](cahier-des-charges.md), [Décisions](decisions.md)

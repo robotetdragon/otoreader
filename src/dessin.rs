@@ -188,6 +188,13 @@ pub fn trois_traits(ui: &Ui, c: Pos2, couleur: Color32) {
     }
 }
 
+/// Le signe de la recherche.
+pub fn loupe(ui: &Ui, c: Pos2, couleur: Color32) {
+    let o = c - vec2(1.6, 1.6);
+    ui.painter().circle_stroke(o, 5.0, Stroke::new(TRAIT, couleur));
+    trait_net(ui, &[o + vec2(3.6, 3.6), c + vec2(6.6, 6.6)], couleur);
+}
+
 /// Petite flèche d'un dossier : vers le bas s'il est ouvert, vers la droite sinon.
 pub fn chevron(ui: &Ui, c: Pos2, ouvert: bool, couleur: Color32) {
     let v = if ouvert { [vec2(-4.0, -2.0), vec2(0.0, 2.0), vec2(4.0, -2.0)] } else { [vec2(-2.0, -4.0), vec2(2.0, 0.0), vec2(-2.0, 4.0)] };
@@ -210,6 +217,27 @@ pub fn marque(ui: &Ui, c: Pos2, plein: bool, couleur: Color32) {
 
 fn pos_haut(c: Pos2, h: f32) -> Pos2 {
     c - vec2(0.0, h)
+}
+
+/// Le logo : l'icône de l'appli (`icone.rs`), centrée en `c`, calculée au pixel près pour l'écran.
+pub fn logo(ui: &Ui, c: Pos2, cote: f32) {
+    let ppp = ui.ctx().pixels_per_point();
+    let t = (cote * ppp).round().max(1.0) as usize;
+    let id = egui::Id::new("logo");
+    let garde: Option<(usize, egui::TextureHandle)> = ui.data(|d| d.get_temp(id));
+    let texture = match garde {
+        Some((n, x)) if n == t => x,
+        _ => {
+            let image = egui::ColorImage::from_rgba_unmultiplied([t, t], &crate::icone::rgba(t));
+            let x = ui.ctx().load_texture("logo", image, egui::TextureOptions::LINEAR);
+            ui.data_mut(|d| d.insert_temp(id, (t, x.clone())));
+            x
+        }
+    };
+    // calé sur les pixels de l'écran, sinon le dessin serait flou
+    let coin = |v: f32| ((v - cote / 2.0) * ppp).round() / ppp;
+    let r = Rect::from_min_size(egui::pos2(coin(c.x), coin(c.y)), egui::Vec2::splat(t as f32 / ppp));
+    ui.painter().image(texture.id(), r, Rect::from_min_max(Pos2::ZERO, egui::pos2(1.0, 1.0)), Color32::WHITE);
 }
 
 pub fn croix(ui: &Ui, c: Pos2, t: f32, couleur: Color32) {

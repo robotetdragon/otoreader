@@ -9,7 +9,7 @@ sources: [src/synchro.rs, src/synchro/nextcloud.rs, src/synchro/ftp.rs, src/sync
 # Synchronisation
 
 > [!WARNING]
-> Ces connexions partiront à la version suivante. Le [dossier Oto Reader](dossier.md) les remplace.
+> Ces connexions sont encore là dans la 1.2.0 et partiront ensuite. Le [dossier Oto Reader](dossier.md) les remplace.
 
 Chaque machine lit et complète un même fichier, `dotreader.json`, rangé sur un service au choix. On relie un service dans les réglages, « Synchronisation ». Un seul à la fois.
 

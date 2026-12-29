@@ -46,7 +46,7 @@ Les deux boutons en haut de la page échangent la liste avec les autres lecteurs
 
 ## Flux en panne
 
-Quand des flux ne répondent pas, la barre du haut dit combien. Un clic dessus ouvre le filtre « En panne », avec l'erreur de chacun et « Tout réessayer ». Le filtre disparaît quand tout répond.
+Quand des flux ne répondent pas, la barre du haut ne le dit pas : leur nombre est dans le menu, à côté de « Gérer les flux ». Le filtre « En panne » de « Gérer les flux » les montre, avec l'erreur de chacun et « Tout réessayer ». Le filtre disparaît quand tout répond.
 
 ## Flux morts
 

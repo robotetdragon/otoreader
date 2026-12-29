@@ -12,8 +12,8 @@ Validée sur la [maquette interactive](maquettes/maquette.html), puis écrite en
 
 ## Disposition
 
-- **Barre de titre** : nom de l'appli, heure de la dernière actualisation (un clic actualise) ou nombre de flux injoignables (un clic [les montre](gestion-des-flux.md#flux-en-panne)). À droite, une [nouvelle version](mise-a-jour.md) s'annonce avec son bouton **Mettre à jour**.
-- **Flux** à gauche, avec le compteur de non lus. Un flux ou un dossier sans rien à lire est masqué, sauf s'il est choisi ; « Gérer les flux » les montre tous. Si les articles lus sont affichés, leurs flux le sont aussi. « Tous les flux » et « À lire plus tard » sont en tête. En bas, un seul bouton **Menu** regroupe « Ajouter un flux », « Gérer les flux » et « Réglages » ; tant qu'il n'y a aucun flux, « Ajouter un flux » reste aussi visible au-dessus.
+- **Barre de titre** : logo, nom de l'appli et heure de la dernière actualisation (un clic actualise). Les [flux en panne](gestion-des-flux.md#flux-en-panne) n'y sont pas signalés. À droite, une [nouvelle version](mise-a-jour.md) s'annonce avec son bouton **Mettre à jour**.
+- **Flux** à gauche, avec le compteur de non lus. Un flux ou un dossier sans rien à lire est masqué, sauf s'il est choisi ; « Gérer les flux » les montre tous. Si les articles lus sont affichés, leurs flux le sont aussi. « Tous les flux » et « À lire plus tard » sont en tête. En bas, un seul bouton à trois traits, sans texte, ouvre le menu, qui regroupe « Ajouter un flux », « Gérer les flux » et « Réglages » ; tant qu'il n'y a aucun flux, « Ajouter un flux » reste aussi visible au-dessus.
 - **Articles** au centre, du plus récent au plus ancien. La première image de l'article s'affiche à droite du titre. Un article sur deux a un fond gris discret, pour séparer les lignes. Un point d'accent marque les non lus. Un article qui sort par le haut quand on fait défiler la liste passe en lu, et les derniers aussi une fois arrivé au bout. Dans « À lire plus tard », seul un article ouvert passe en lu.
   Les articles lus sont masqués. Ceux qu'on vient de lire restent en place, grisés, et partent quand on clique dans la colonne des flux, qu'on actualise ou qu'on relance l'appli : la liste ne bouge pas sous la souris. « À lire plus tard » montre toujours tout. Un réglage permet d'afficher tous les articles lus.
   Les « Mots masqués » des réglages cachent les articles dont le titre les contient, sauf dans « À lire plus tard ». Ils sont comparés en mots entiers, sans tenir compte des accents, des majuscules ni du pluriel : « promo » ne masque pas « promotion ».
@@ -21,7 +21,17 @@ Validée sur la [maquette interactive](maquettes/maquette.html), puis écrite en
 - **Lecture** à droite, sur toute la hauteur, sans aucune commande visible par défaut.
 - **Colonnes redimensionnables** : on glisse l'espace entre deux colonnes pour élargir celle de gauche (flux 160 à 480 px, articles 220 à 900 px). La largeur est gardée en part de la fenêtre et suit donc ses changements de taille. Tirée bien en deçà de son minimum, une colonne se replie et ne laisse qu'un trait : un clic dessus la rouvre. Un double clic sur l'espace rend la largeur automatique. La lecture garde toujours au moins 360 px ; quand la place manque, la liste rétrécit d'abord, puis les flux.
 
-Un flux se supprime seulement dans « Gérer les flux », pour éviter un clic malheureux. Le nombre de flux morts s'affiche à côté, dans le menu. Les réglages s'ouvrent à la place de la lecture, avec le numéro de version en haut à droite. Un clic sur un article ou sur un flux ramène aux articles, depuis les réglages comme depuis « Gérer les flux ».
+Un flux se supprime seulement dans « Gérer les flux », pour éviter un clic malheureux. Le nombre de flux en panne et de flux morts s'affiche à côté, dans le menu. Les réglages s'ouvrent à la place de la lecture, avec le numéro de version en haut à droite. Un clic sur un article ou sur un flux ramène aux articles, depuis les réglages comme depuis « Gérer les flux ».
+
+## Chercher un article
+
+La loupe, à côté du menu, ou la touche `/` ouvre un champ au-dessus de la liste. Il cherche dans les titres et les textes de tous les articles présents sur cette machine, lus compris, quel que soit le flux choisi.
+
+- Chaque mot tapé doit commencer un mot de l'article, sans tenir compte des accents ni des majuscules : « elect » trouve « Élection ».
+- Le nombre d'articles trouvés s'affiche dans le champ. Entrée ouvre le premier, J et K passent de l'un à l'autre.
+- Faire défiler les résultats ne marque rien comme lu.
+- Les articles masqués par un mot restent masqués, sauf ceux gardés pour plus tard.
+- Échap, la croix ou un clic sur un flux ferme la recherche.
 
 ## Lecture épurée
 
@@ -30,6 +40,7 @@ Un flux se supprime seulement dans « Gérer les flux », pour éviter un clic m
 - **Molette de taille**, à droite : la taille du texte, écrite dessous.
 - Quand le panneau est étroit, les touches rétrécissent et « Plus tard » devient un marque-page.
 - Elles se posent dans la marge du haut : le texte ne bouge pas.
+- Un article long quitté en cours de route se rouvre au même endroit, même après un redémarrage. Lu presque jusqu'au bout, il repart du début. L'endroit est gardé dans `positions.json`, propre à chaque machine.
 - **Lecture seule** (F) masque les flux et la liste.
 - Un fin trait d'accent en haut du panneau montre la progression dans l'article.
 - Le texte est centré, un peu moins contrasté que le titre. Intertitres, citations et liens gardent leur forme.
@@ -117,7 +128,8 @@ Les palettes partent de `theme.rs` d'Oto Player. Le texte secondaire du thème c
 | F | lecture seule |
 | A | ouvrir le tiroir Aa |
 | R | actualiser les flux |
-| Échap | fermer le tiroir Aa, puis quitter la lecture seule |
+| / ou Ctrl + F | chercher un article |
+| Échap | fermer le tiroir Aa, puis quitter la lecture seule, puis fermer la recherche |
 
 ## Langues
 

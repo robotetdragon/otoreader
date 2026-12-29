@@ -64,6 +64,7 @@ Dans `%APPDATA%\DotReader` sous Windows et `~/.local/share/DotReader` sous Linux
 | `articles.json` | Cache des articles : 200 par flux, plus ceux à lire plus tard |
 | `reglages.json` | Réglages propres à la machine, dont les mots masqués |
 | `suivi.json` | Dernière réussite et panne de chaque flux, propre à la machine |
+| `positions.json` | Endroit où chaque long article a été quitté, propre à la machine |
 | `images/` | Cache des images, 200 Mo au plus |
 | `copies/` | Copies de sécurité |
 

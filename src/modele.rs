@@ -179,6 +179,11 @@ pub struct Article {
     pub image: Option<String>,
 }
 
+/// Un endroit dans un article : le numéro du bloc en haut de l'écran, et la part déjà passée de ce bloc.
+/// Il reste juste quand la taille du texte ou la largeur changent.
+pub type Repere = (usize, f32);
+pub type Positions = BTreeMap<String, Repere>;
+
 /// Un article tel qu'il arrive du réseau, avant fusion avec le cache.
 #[derive(Clone, Debug)]
 pub struct Brut {
@@ -437,6 +442,13 @@ impl Coffre {
     }
     pub fn suivis(&self) -> Suivis {
         self.lit(&self.dossier.join("suivi.json")).unwrap_or_default()
+    }
+    /// Où chaque article long a été quitté.
+    pub fn positions(&self) -> Positions {
+        self.lit(&self.dossier.join("positions.json")).unwrap_or_default()
+    }
+    pub fn ecrit_positions(&self, p: &Positions) -> std::io::Result<()> {
+        self.ecrit(&self.dossier.join("positions.json"), p)
     }
     /// La clé Google choisie dans les réglages.
     pub fn cle_google(&self) -> PathBuf {
