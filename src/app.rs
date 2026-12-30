@@ -5,11 +5,12 @@ mod trouves;
 
 use crate::complet;
 use crate::copies::{self, Info};
+use crate::dossier;
 use crate::dessin::{self, Signe, Ton};
-use crate::images::{self, Etat, Images};
+use crate::images::{self, Etat, Genre, Images};
 use crate::maj;
 use crate::masque;
-use crate::modele::{self, Abonnements, Article, Coffre, Densite, Flux, Police, Reglages, Theme};
+use crate::modele::{self, Abonnements, Article, Coffre, Densite, Flux, Police, Positions, Reglages, Repere, Theme};
 use crate::recherche;
 use crate::reseau::{self, Lu};
 use crate::note;
@@ -50,6 +51,8 @@ enum Msg {
     Dossier(Option<PathBuf>),
     /// Dossier choisi pour les notes, et l'article à y exporter ensuite.
     Notes(Option<PathBuf>, Option<String>),
+    /// Dossier Oto Reader choisi.
+    DossierOto(Option<PathBuf>),
     Synchro(liaison::Retour),
     Connexion(Arc<AtomicBool>, Result<(crate::synchro::Compte, String), String>),
     /// Contenu du fichier choisi comme clé Google.
@@ -93,6 +96,7 @@ enum Filtre {
     Tous,
     EnPanne,
     Morts,
+    Silencieux,
 }
 
 enum Geste {
@@ -105,6 +109,9 @@ enum Geste {
     Relier(Service),
     Delier,
     Synchroniser,
+    DossierOto,
+    OuvrirDossier,
+    DelierDossier,
 }
 
 #[derive(Clone, PartialEq)]
@@ -194,7 +201,7 @@ fn champ_css(ui: &mut Ui, p: &Pal, reg: &mut Reglages, feuille: &mut css::Feuill
     let li = feuille.largeur(reg.taille, l - 40.0, l - 40.0).min(l - 40.0);
     lecture::titre(ui, p, reg, feuille, tr("Aperçu"), x + 20.0, li);
     ui.add_space(8.0);
-    lecture::article(ui, p, reg, feuille, &blocs, images, false, x + 20.0, li);
+    lecture::article(ui, p, reg, feuille, &blocs, images, false, x + 20.0, li, None);
     ui.add_space(20.0);
     let r = Rect::from_min_max(pos2(z.left() + x, haut), pos2(z.left() + x + l, ui.cursor().top()));
     ui.painter().set(fond, egui::Shape::rect_stroke(r, 8.0, Stroke::new(1.0_f32, p.line)));
@@ -226,6 +233,30 @@ struct Retire {
     place: usize,
     flux: Flux,
     articles: Vec<Article>,
+}
+
+/// Le texte de ces articles, prêt pour la recherche. Réparti entre les processeurs :
+/// au premier mot tapé, il y a plusieurs Mo à lire.
+fn prepare(v: &[&Article]) -> Vec<String> {
+    let part = v.len().div_ceil(std::thread::available_parallelism().map_or(4, |n| n.get())).max(1);
+    let texte = |a: &&Article| masque::aplati(&format!("{} {}", a.titre, texte::sans_balises(a.complet.as_ref().unwrap_or(&a.html))));
+    std::thread::scope(|s| {
+        let fils: Vec<_> = v.chunks(part).map(|c| (c, s.spawn(move || c.iter().map(texte).collect::<Vec<_>>()))).collect();
+        // un article illisible ne doit pas empêcher de chercher dans les autres : il reste son titre
+        fils.into_iter().flat_map(|(c, f)| f.join().unwrap_or_else(|_| c.iter().map(|a| masque::aplati(&a.titre)).collect())).collect()
+    })
+}
+
+/// La recherche d'articles, ouverte au-dessus de la liste.
+#[derive(Default)]
+struct Recherche {
+    saisie: String,
+    /// Le champ doit prendre le focus.
+    debut: bool,
+    /// Articles trouvés. `None` : à chercher, ou rien de saisi.
+    trouves: Option<HashSet<String>>,
+    /// Texte de chaque article prêt pour la recherche, avec la longueur de l'original.
+    textes: HashMap<String, (usize, String)>,
 }
 
 struct Message {
@@ -260,6 +291,7 @@ pub struct App {
     /// Règles CSS des réglages, prêtes à servir.
     feuille: css::Feuille,
     vignettes: Images,
+    favicons: Images,
     suivis: Suivis,
     montre_sel: bool,
     /// Articles déjà lus quand la liste a été ouverte. Ceux lus depuis restent en place, grisés :
@@ -285,8 +317,6 @@ pub struct App {
     touches_vues: f64,
     /// La souris tient une molette : la molette de la souris la tourne au lieu de faire défiler.
     sur_molette: bool,
-    /// Crans faits par la molette des articles, et l'heure du dernier.
-    tours: (i32, f64),
     touches: bool,
     offset: f32,
     course: f32,
@@ -295,6 +325,16 @@ pub struct App {
     cible: Option<f32>,
     /// Correction du défilement quand une image arrive au-dessus du texte lu.
     saut: Option<f32>,
+    /// Où chaque article long a été quitté.
+    positions: Positions,
+    /// L'endroit lu en ce moment ; `None` au début et à la fin de l'article.
+    repere: Option<Repere>,
+    /// L'endroit où ramener l'article qui vient d'être rouvert. Tenu jusqu'au premier geste :
+    /// les images qui arrivent changent la hauteur du texte.
+    reprise: Option<Repere>,
+    /// Dernière fois que l'endroit lu a été noté.
+    note_position: Instant,
+    recherche: Option<Recherche>,
 
     /// Copies affichées dans les réglages, relues à l'ouverture de la page.
     copies: Option<Vec<Info>>,
@@ -316,6 +356,7 @@ pub struct App {
     sale_articles: bool,
     sale_reg: bool,
     sale_suivis: bool,
+    sale_positions: bool,
     ecriture: Option<Instant>,
     #[cfg(debug_assertions)]
     essai: Option<crate::essai::Essai>,
@@ -330,6 +371,32 @@ fn par_rang(largeur: f32) -> usize {
 
 fn haut_confort(largeur: f32) -> f32 {
     (4 / par_rang(largeur)) as f32 * RANGEE + 42.0
+}
+
+/// Le site d'un flux, pour son icône. Tant que le flux n'a pas été lu, on ne devine pas :
+/// il est parfois hébergé ailleurs que sur le site.
+fn site_de(suivis: &Suivis, en_cours: &HashSet<String>, url: &str) -> Option<String> {
+    let connu = suivis.get(url).and_then(|s| s.site.clone());
+    connu.or_else(|| if en_cours.contains(url) { None } else { reseau::racine(url) })
+}
+
+/// L'icône du site, ou l'initiale du flux s'il n'en a pas. `sombre` : elle est posée sur un fond sombre.
+fn icone_du_site(ui: &Ui, icones: &mut Images, site: Option<String>, nom: &str, r: Rect, encre: Color32, sombre: bool) {
+    let coin = r.width() / 5.0;
+    if let Some(s) = &site {
+        icones.demande(s);
+        if let Etat::Prete { texture, taille, fond, .. } = icones.etat(s) {
+            if let Some(f) = fond.couleur(sombre) {
+                ui.painter().rect_filled(r.expand(1.5), coin, f);
+            }
+            let t = *taille * (r.width() / taille.max_elem());
+            egui::Image::new((texture.id(), t)).rounding(coin).paint_at(ui, Rect::from_center_size(r.center(), t));
+            return;
+        }
+    }
+    ui.painter().rect_filled(r, coin, encre.gamma_multiply(0.16));
+    let initiale: String = nom.chars().find(|c| c.is_alphanumeric()).into_iter().flat_map(char::to_uppercase).collect();
+    ui.painter().text(r.center(), Align2::CENTER_CENTER, initiale, theme::gras(r.width() * 0.65), encre);
 }
 
 /// Position d'une valeur sur une molette qui va de `min` en `min` + `pas`.
@@ -482,9 +549,11 @@ impl App {
         let mut a = Self {
             abos,
             articles,
-            images: Images::new(client.clone().ok(), coffre.images(), &cc.egui_ctx, false),
-            vignettes: Images::new(client.clone().ok(), coffre.images(), &cc.egui_ctx, true),
+            images: Images::new(client.clone().ok(), coffre.images(), &cc.egui_ctx, Genre::Entiere),
+            vignettes: Images::new(client.clone().ok(), coffre.images(), &cc.egui_ctx, Genre::Vignette),
+            favicons: Images::new(client.clone().ok(), coffre.images(), &cc.egui_ctx, Genre::Favicon),
             suivis: coffre.suivis(),
+            positions: coffre.positions(),
             coffre,
             reg,
             client,
@@ -514,7 +583,7 @@ impl App {
             tiroir: false,
             menu: false,
             seul: false,
-            touches_vues: -10.0, sur_molette: false, tours: (0, 0.0),
+            touches_vues: -10.0, sur_molette: false,
             touches: false,
             offset: 0.0,
             course: 0.0,
@@ -522,6 +591,10 @@ impl App {
             hauteur: 0.0,
             cible: None,
             saut: None,
+            repere: None,
+            reprise: None,
+            note_position: Instant::now(),
+            recherche: None,
             copies: None,
             a_confirmer: None,
             dialogue: false,
@@ -537,6 +610,7 @@ impl App {
             feuille: Default::default(),
             sale_reg: false,
             sale_suivis: false,
+            sale_positions: false,
             ecriture: None,
             #[cfg(debug_assertions)]
             essai: crate::essai::Essai::depuis_env(),
@@ -605,10 +679,14 @@ impl App {
         self.copie_du_jour(ctx);
         self.menage();
         self.vignettes.oublie_ratees();
+        self.favicons.oublie_ratees();
         self.prochaine = Instant::now() + Duration::from_secs(self.reg.minutes as u64 * 60);
         let urls: VecDeque<String> = self.abos.flux.iter().map(|f| f.url.clone()).filter(|u| !self.en_cours.contains(u)).collect();
         self.telecharge(ctx, urls);
-        let presents = self.articles.iter().map(|a| a.id.clone()).collect();
+        let presents: HashSet<String> = self.articles.iter().map(|a| a.id.clone()).collect();
+        let n = self.positions.len();
+        self.positions.retain(|id, _| presents.contains(id));
+        self.sale_positions |= self.positions.len() != n;
         self.sale_abos |= liaison::oublie(&mut self.abos, &presents);
         self.synchronise(ctx);
     }
@@ -691,6 +769,14 @@ impl App {
             Geste::Relier(s) => self.relie(s),
             Geste::Delier => self.delie(ctx),
             Geste::Synchroniser => self.synchronise(ctx),
+            Geste::DossierOto => self.choisit_dossier(ctx),
+            Geste::OuvrirDossier => {
+                let ouvert = self.reg.dossier.as_ref().is_some_and(|l| l.chemin.is_dir() && open::that_detached(&l.chemin).is_ok());
+                if !ouvert {
+                    self.dit(ctx, tr("Impossible d’ouvrir le dossier"));
+                }
+            }
+            Geste::DelierDossier => self.delie_dossier(ctx),
         }
     }
 
@@ -712,7 +798,7 @@ impl App {
             return;
         }
         let t = f!("Copie du {} restaurée", date_longue(c.date));
-        self.reg = Reglages { fenetre: self.reg.fenetre, copies: self.reg.copies.clone(), notes: self.reg.notes.clone(), synchro: self.reg.synchro.clone(), ..c.reglages.clone().borne() };
+        self.reg = Reglages { fenetre: self.reg.fenetre, copies: self.reg.copies.clone(), notes: self.reg.notes.clone(), synchro: self.reg.synchro.clone(), dossier: self.reg.dossier.clone(), ..c.reglages.clone().borne() };
         langue::choisit(self.reg.langue);
         copies::restaure(&mut self.abos, &mut self.articles, c);
         self.masques = None;
@@ -781,7 +867,7 @@ impl App {
                         (None, _) => {}
                         (Some(f), Ok(l)) => {
                             self.erreurs.remove(&u);
-                            suivi::reussite(&mut self.suivis, &u, modele::maintenant());
+                            suivi::reussite(&mut self.suivis, &u, modele::maintenant(), l.site.clone());
                             self.integre(&f, l);
                         }
                         (Some(_), Err(e)) => {
@@ -808,6 +894,9 @@ impl App {
                                 }
                                 a.complet = Some(h);
                                 self.sale_articles = true;
+                                if let Some(r) = &mut self.recherche {
+                                    r.trouves = None;
+                                }
                             }
                             // le début est le même que celui du flux : on garde la position de lecture
                             if self.sel.as_ref() == Some(&id) {
@@ -824,6 +913,7 @@ impl App {
                     }
                     if self.abos.sauvegardes.contains(&id) {
                         self.met_de_cote(ctx, &id);
+                        self.note_a_jour(ctx, &id);
                     }
                 }
                 Msg::Import(r) => {
@@ -848,6 +938,12 @@ impl App {
                         self.reg.notes = d;
                         self.sale_reg = true;
                         self.a_exporter = id;
+                    }
+                }
+                Msg::DossierOto(d) => {
+                    self.dialogue = false;
+                    if let Some(d) = d {
+                        self.relie_dossier(ctx, d);
                     }
                 }
                 Msg::Synchro(r) => self.recoit_synchro(ctx, r),
@@ -875,6 +971,10 @@ impl App {
         if self.masques.is_none() {
             let m: Vec<_> = self.reg.mots.iter().map(|m| masque::mots(m)).collect();
             self.masques = Some(self.articles.iter().filter(|a| masque::contient(&a.titre, &m)).map(|a| a.id.clone()).collect());
+            // les articles ont pu changer
+            if let Some(r) = &mut self.recherche {
+                r.trouves = None;
+            }
         }
     }
 
@@ -882,7 +982,98 @@ impl App {
         self.masques.as_ref().is_some_and(|m| m.contains(&a.id))
     }
 
+    // ---- recherche ----
+
+    /// Ouvre la recherche là où on la voit : à côté de la lecture, liste dépliée.
+    fn ouvre_recherche(&mut self) {
+        self.recherche.get_or_insert_with(Default::default).debut = true;
+        self.page = Page::Lecture;
+        self.seul = false;
+        self.menu = false;
+        self.sale_reg |= std::mem::take(&mut self.reg.colonnes_repliees[1]);
+    }
+
+    fn ferme_recherche(&mut self) {
+        if self.recherche.take().is_some() {
+            // l'article ouvert depuis les résultats reste dans la liste, même lu depuis longtemps
+            if let Some(id) = &self.sel {
+                self.caches.remove(id);
+            }
+            self.montre_sel = true;
+        }
+    }
+
+    /// Vrai si la liste montre des résultats.
+    fn en_recherche(&self) -> bool {
+        self.recherche.as_ref().is_some_and(|r| r.trouves.is_some())
+    }
+
+    /// Cherche dans les titres et les textes de tous les articles, quand la saisie ou les articles ont changé.
+    fn trouve(&mut self) {
+        let Some(r) = self.recherche.as_mut().filter(|r| r.trouves.is_none()) else { return };
+        let mots = masque::mots(&r.saisie);
+        if mots.is_empty() {
+            return;
+        }
+        let taille = |a: &Article| a.complet.as_ref().unwrap_or(&a.html).len() + a.titre.len();
+        let neufs: Vec<&Article> = self.articles.iter().filter(|a| r.textes.get(&a.id).map_or(true, |t| t.0 != taille(a))).collect();
+        for (a, t) in neufs.iter().zip(prepare(&neufs)) {
+            r.textes.insert(a.id.clone(), (taille(a), t));
+        }
+        let ids = self.articles.iter().filter(|a| masque::trouve(&r.textes[&a.id].1, &mots)).map(|a| a.id.clone()).collect();
+        r.trouves = Some(ids);
+    }
+
+    /// Le champ de recherche. Entrée ouvre le premier article trouvé.
+    fn champ_recherche(&mut self, ui: &mut Ui, p: &Pal, c: Rect) {
+        let nombre = if self.en_recherche() { Some(self.visibles().len().to_string()) } else { None };
+        let Some(r) = &mut self.recherche else { return };
+        let (mut ferme, mut premier) = (false, false);
+        ui.painter().rect(c.shrink(0.5), rond::MOYEN, p.key, Stroke::new(1.0_f32, p.line));
+        dessin::loupe(ui, pos2(c.left() + 19.0, c.center().y), p.dim);
+        let croix = pos2(c.right() - 19.0, c.center().y);
+        let b = dessin::bouton(ui, Rect::from_center_size(croix, vec2(30.0, 30.0)), Id::new("ferme-recherche"), tr("Fermer la recherche")).on_hover_text(tr("Fermer la recherche (Échap)"));
+        dessin::croix(ui, croix, 4.0, if b.hovered() { p.ink } else { p.dim });
+        dessin::contour_focus(ui, p, &b, 15.0);
+        ferme |= b.clicked();
+        let mut droite = croix.x - 16.0;
+        if let Some(n) = nombre {
+            droite = ui.painter().text(pos2(droite, c.center().y), Align2::RIGHT_CENTER, n, theme::mono(corps::NOTE), p.dim).left() - 8.0;
+        }
+        let z = Rect::from_min_max(pos2(c.left() + 36.0, c.top() + 8.0), pos2(droite, c.bottom() - 8.0));
+        let champ = egui::TextEdit::singleline(&mut r.saisie)
+            .id(Id::new("recherche"))
+            .hint_text(egui::RichText::new(tr("Chercher un article")).color(p.dim))
+            .font(theme::sans(corps::TEXTE))
+            .text_color(p.ink)
+            .char_limit(200)
+            .margin(egui::Margin::ZERO)
+            .frame(false);
+        let rep = ui.new_child(UiBuilder::new().max_rect(z)).put(z, champ);
+        if std::mem::take(&mut r.debut) {
+            rep.request_focus();
+        }
+        if rep.changed() {
+            r.trouves = None;
+            self.liste_en_haut = true;
+        }
+        premier |= rep.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+        self.trouve();
+        if ferme {
+            self.ferme_recherche();
+        } else if premier && self.en_recherche() {
+            if let Some(&i) = self.visibles().first() {
+                self.ouvre(i);
+            }
+        }
+    }
+
     fn visibles(&self) -> Vec<usize> {
+        // une recherche regarde partout : articles lus, et gardés dont le flux n'est plus là
+        if let Some(t) = self.recherche.as_ref().and_then(|r| r.trouves.as_ref()) {
+            let montre = |a: &Article| t.contains(&a.id) && (!self.masque(a) || self.abos.sauvegardes.contains(&a.id));
+            return (0..self.articles.len()).filter(|&i| montre(&self.articles[i])).collect();
+        }
         // les flux dont on montre les articles
         let flux: HashSet<&str> = match &self.choix {
             Choix::Tous => self.abos.flux.iter().map(|f| f.url.as_str()).collect(),
@@ -907,8 +1098,21 @@ impl App {
             .collect()
     }
 
+    /// Note où en est l'article ouvert, pour y revenir.
+    fn retient_position(&mut self) {
+        self.note_position = Instant::now();
+        let Some(id) = &self.sel else { return };
+        self.sale_positions |= match self.repere {
+            Some(r) => self.positions.insert(id.clone(), r) != Some(r),
+            None => self.positions.remove(id).is_some(),
+        };
+    }
+
     fn ouvre(&mut self, i: usize) {
+        self.retient_position();
         let a = &self.articles[i];
+        self.reprise = self.positions.get(&a.id).copied();
+        self.repere = self.reprise;
         self.sale_abos |= self.abos.marque_lu(&a.id);
         self.tenus.remove(&a.id);
         self.blocs = Self::blocs_de(a, false);
@@ -921,7 +1125,11 @@ impl App {
         self.page = Page::Lecture;
         self.montre_sel = true;
         self.offset = 0.0;
-        self.cible = Some(0.0);
+        if self.reprise.is_some() {
+            (self.cible, self.saut) = (None, Some(0.0));
+        } else {
+            self.cible = Some(0.0);
+        }
     }
 
     // ---- texte complet ----
@@ -1053,7 +1261,7 @@ impl App {
 
     /// Les articles non lus de la liste affichée. Aucun pour « À lire plus tard », qui se vide à la main.
     fn a_marquer(&self) -> Vec<String> {
-        if self.choix == Choix::Sauvegardes || self.page == Page::Flux {
+        if self.choix == Choix::Sauvegardes || self.page == Page::Flux || self.en_recherche() {
             return vec![];
         }
         self.visibles().into_iter().filter(|&i| self.non_lu(i)).map(|i| self.articles[i].id.clone()).collect()
@@ -1394,7 +1602,7 @@ impl App {
     fn enregistre(&mut self, ctx: &Context, tout_de_suite: bool) {
         // pendant une actualisation les articles arrivent flux par flux : plusieurs Mo à n'écrire qu'une fois
         let articles = self.sale_articles && (tout_de_suite || self.en_cours.is_empty());
-        if !(self.sale_abos || articles || self.sale_reg || self.sale_suivis) {
+        if !(self.sale_abos || articles || self.sale_reg || self.sale_suivis || self.sale_positions) {
             return;
         }
         let quand = *self.ecriture.get_or_insert_with(|| Instant::now() + Duration::from_secs(1));
@@ -1418,7 +1626,10 @@ impl App {
         if self.sale_suivis {
             self.sale_suivis = self.coffre.ecrit_suivis(&self.suivis).is_err();
         }
-        if self.sale_abos || (articles && self.sale_articles) || self.sale_reg || self.sale_suivis {
+        if self.sale_positions {
+            self.sale_positions = self.coffre.ecrit_positions(&self.positions).is_err();
+        }
+        if self.sale_abos || (articles && self.sale_articles) || self.sale_reg || self.sale_suivis || self.sale_positions {
             self.ecriture = Some(Instant::now() + REESSAI);
             ctx.request_repaint_after(REESSAI);
             self.dit(ctx, tr("Enregistrement impossible sur le disque"));
@@ -1452,6 +1663,10 @@ impl App {
         if self.page == Page::Flux && self.renomme.is_some() {
             return;
         }
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::F)) {
+            self.ouvre_recherche();
+            return;
+        }
         if ctx.wants_keyboard_input() || ctx.input(|i| i.modifiers.ctrl || i.modifiers.alt || i.modifiers.command) {
             return;
         }
@@ -1461,9 +1676,16 @@ impl App {
                 self.tiroir = false;
             } else if self.page != Page::Lecture {
                 self.page = Page::Lecture;
-            } else {
+            } else if self.seul {
                 self.seul = false;
+            } else {
+                self.ferme_recherche();
             }
+        }
+        // le caractère plutôt que la touche : elle change de place d'un clavier à l'autre
+        if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Text(t) if t == "/"))) {
+            self.ouvre_recherche();
+            return;
         }
         if p(Key::J) {
             self.avance(1);
@@ -1611,36 +1833,31 @@ impl App {
             ctx.send_viewport_cmd(ViewportCommand::Maximized(!max));
         }
         let y = r.center().y;
-        ui.painter().circle_filled(pos2(r.left() + 25.0, y), 5.0, p.accent);
-        let nom = ui.painter().text(pos2(r.left() + 40.0, y), Align2::LEFT_CENTER, "OTO READER", theme::mono(corps::NOTE), p.ink);
+        dessin::logo(ui, pos2(r.left() + 27.0, y), 22.0);
+        let nom = ui.painter().text(pos2(r.left() + 47.0, y), Align2::LEFT_CENTER, "OTO READER", theme::mono(corps::NOTE), p.ink);
 
         let etat = if !self.en_cours.is_empty() {
             tr("Actualisation…").to_string()
         } else {
-            match (self.erreurs.len(), self.derniere) {
-                (0, _) if self.lien.erreur.is_some() => tr("Synchro impossible").into(),
-                (0, Some(d)) => f!("Actualisé à {}", heure(d)),
-                (0, None) => tr("Actualiser").into(),
-                (1, _) => tr("1 flux injoignable").into(),
-                (n, _) => f!("{} flux injoignables", n),
+            // les flux en panne ne sont signalés que dans « Gérer les flux »
+            match self.derniere {
+                _ if self.lien.erreur.is_some() => tr("Synchro impossible").into(),
+                Some(d) => f!("Actualisé à {}", heure(d)),
+                None => tr("Actualiser").into(),
             }
         };
         let l = dessin::largeur(ui, &etat, theme::mono(corps::NOTE));
         let re = Rect::from_min_size(pos2(nom.right() + 14.0, y - 13.0), vec2(l + 12.0, 26.0));
-        let panne = self.en_cours.is_empty() && !self.erreurs.is_empty();
-        let b = dessin::bouton(ui, re, Id::new("actualise"), if panne { tr("Voir les flux injoignables") } else { tr("Actualiser les flux") });
-        let b = b.on_hover_text(if panne { tr("Voir lesquels").into() } else { self.lien.erreur.as_deref().map_or(tr("Actualiser (R)").into(), erreur) });
-        let c = if b.hovered() || !self.erreurs.is_empty() || self.lien.erreur.is_some() { p.ink } else { p.dim };
+        let b = dessin::bouton(ui, re, Id::new("actualise"), tr("Actualiser les flux"));
+        let b = b.on_hover_text(self.lien.erreur.as_deref().map_or(tr("Actualiser (R)").into(), erreur));
+        let c = if b.hovered() || self.lien.erreur.is_some() { p.ink } else { p.dim };
         ui.painter().text(re.left_center() + vec2(6.0, 0.0), Align2::LEFT_CENTER, etat, theme::mono(corps::NOTE), c);
         dessin::contour_focus(ui, p, &b, 6.0);
-        if b.clicked() && panne {
-            self.filtre = Filtre::EnPanne;
-            self.page = Page::Flux;
-        } else if b.clicked() {
+        if b.clicked() {
             self.range_lus();
             self.actualise(&ctx);
         }
-        if self.choix != Choix::Sauvegardes && self.page != Page::Flux && self.visibles().into_iter().any(|i| self.non_lu(i)) {
+        if !self.a_marquer().is_empty() {
             let t = tr("Tout marquer lu");
             let l = dessin::largeur(ui, t, theme::mono(corps::NOTE));
             let z = Rect::from_min_size(pos2(re.right() + 10.0, y - 13.0), vec2(l + 12.0, 26.0));
@@ -1770,7 +1987,7 @@ impl App {
                     _ => Id::new(("flux", n)),
                 };
                 let mut rep = dessin::bouton(ui, l, id, &nom);
-                let on = self.choix == c;
+                let on = self.choix == c && !self.en_recherche();
                 let dessus = ui.rect_contains_pointer(l);
                 if on || dessus {
                     ui.painter().rect_filled(l, h / 2.0, if on { p.ink } else { p.survol });
@@ -1788,6 +2005,14 @@ impl App {
                         plie = Some(d.clone());
                     }
                 }
+                let marge = if let Choix::Flux(u) = &c {
+                    let r = Rect::from_center_size(pos2(l.left() + marge + 8.0, l.center().y), vec2(16.0, 16.0));
+                    // la ligne choisie a les couleurs inversées
+                    icone_du_site(ui, &mut self.favicons, site_de(&self.suivis, &self.en_cours, u), &nom, r, encre, p.sombre != on);
+                    marge + 25.0
+                } else {
+                    marge
+                };
                 let g = dessin::texte(ui, &nom, theme::sans(corps::TEXTE), encre, l.width() - 44.0 - marge, 1);
                 ui.painter().galley(pos2(l.left() + marge, l.center().y - g.size().y / 2.0), g, encre);
                 let d = l.right_center() - vec2(14.0, 0.0);
@@ -1806,8 +2031,14 @@ impl App {
             }
         });
         if let Some(c) = choisi {
+            self.ferme_recherche();
             self.choix = c;
             self.range_lus();
+            // depuis les réglages ou « Gérer les flux », choisir un flux ramène aux articles
+            self.page = Page::Lecture;
+            self.renomme = None;
+            self.copies = None;
+            self.a_confirmer = None;
         }
         if let Some(d) = plie {
             if !self.reg.replies.remove(&d) {
@@ -1826,19 +2057,32 @@ impl App {
             self.menu = false;
             self.ajout = Some(Ajout { debut: true, ..Default::default() });
         }
-        let place = b(36.0);
-        let rep = dessin::pilule_dans(ui, p, place, Id::new("menu"), tr("Menu"), theme::sans(corps::TEXTE), self.menu, false);
-        dessin::trois_traits(ui, place.right_center() - vec2(22.0, 0.0), if self.menu { p.body } else { p.dim });
+        let place = Rect::from_min_size(b(36.0).min, vec2(48.0, 36.0));
+        let rep = dessin::bouton(ui, place, Id::new("menu"), tr("Menu"));
+        let (fond, encre) = if self.menu { (p.ink, p.body) } else { (if rep.hovered() { p.survol } else { p.body }, p.ink) };
+        ui.painter().rect(place.shrink(0.5), 18.0, fond, Stroke::new(1.0_f32, if self.menu { p.ink } else { p.line }));
+        dessin::trois_traits(ui, place.center(), encre);
+        dessin::contour_focus(ui, p, &rep, 18.0);
         if rep.clicked() {
             self.menu = !self.menu;
         }
+        let z = place.translate(vec2(place.width() + 8.0, 0.0));
+        let rep = dessin::bouton(ui, z, Id::new("cherche"), tr("Chercher un article")).on_hover_text(tr("Chercher un article (/)"));
+        let ouverte = self.recherche.is_some();
+        let (fond, encre) = if ouverte { (p.ink, p.body) } else { (if rep.hovered() { p.survol } else { p.body }, p.ink) };
+        ui.painter().rect(z.shrink(0.5), 18.0, fond, Stroke::new(1.0_f32, if ouverte { p.ink } else { p.line }));
+        dessin::loupe(ui, z.center(), encre);
+        dessin::contour_focus(ui, p, &rep, 18.0);
+        if rep.clicked() {
+            if ouverte { self.ferme_recherche() } else { self.ouvre_recherche() }
+        }
         if self.menu {
-            self.menu_colonne(ui.ctx(), p, place);
+            self.menu_colonne(ui.ctx(), p, place, r.width());
         }
     }
 
     /// Le menu de la colonne des flux, ouvert au-dessus de son bouton.
-    fn menu_colonne(&mut self, ctx: &Context, p: &Pal, bouton: Rect) {
+    fn menu_colonne(&mut self, ctx: &Context, p: &Pal, bouton: Rect, largeur: f32) {
         #[derive(Clone, Copy, PartialEq)]
         enum Vers {
             Articles,
@@ -1851,8 +2095,22 @@ impl App {
             lignes.insert(0, (Vers::Articles, tr("Revenir aux articles"), false));
         }
         let morts = self.santes().iter().filter(|s| s.mort()).count();
+        let pannes = self.abos.flux.iter().filter(|f| self.erreurs.contains_key(&f.url)).count();
+        let compte = |n: usize, un: &str, plusieurs: String| match n {
+            0 => None,
+            1 => Some(un.to_string()),
+            _ => Some(plusieurs),
+        };
+        // les flux en panne et les flux morts, comme dans les filtres de « Gérer les flux »
+        let etat: Vec<String> = [compte(pannes, tr("1 en panne"), f!("{} en panne", pannes)), compte(morts, tr("1 mort"), f!("{} morts", morts))].into_iter().flatten().collect();
+        let etat = etat.join(" · ");
         let (h, marge) = (38.0, 6.0);
-        let taille = vec2(bouton.width().max(220.0), lignes.len() as f32 * h + 2.0 * marge);
+        // le menu s'élargit si le compte ne tient pas à côté du nom
+        let voulue = {
+            let l = |t: &str, f| ctx.fonts(|x| x.layout_no_wrap(t.to_owned(), f, Color32::WHITE)).size().x;
+            l(tr("Gérer les flux"), theme::sans(corps::TEXTE)) + l(&etat, theme::mono(corps::NOTE)) + 2.0 * marge + 44.0
+        };
+        let taille = vec2(largeur.max(220.0).max(voulue), lignes.len() as f32 * h + 2.0 * marge);
         let r = Rect::from_min_size(pos2(bouton.left(), bouton.top() - 8.0 - taille.y), taille);
         let mut vers = None;
         egui::Area::new(Id::new("menu-flux")).order(egui::Order::Foreground).fixed_pos(r.min).show(ctx, |ui| {
@@ -1866,9 +2124,8 @@ impl App {
                 }
                 let g = dessin::texte(ui, nom, theme::sans(corps::TEXTE), p.ink, z.width() - 28.0, 1);
                 ui.painter().galley(pos2(z.left() + 12.0, z.center().y - g.size().y / 2.0), g, p.ink);
-                if *v == Vers::Flux && morts > 0 {
-                    let t = if morts == 1 { tr("1 mort").to_string() } else { f!("{} morts", morts) };
-                    ui.painter().text(z.right_center() - vec2(12.0, 0.0), Align2::RIGHT_CENTER, t, theme::mono(corps::NOTE), p.accent_texte);
+                if *v == Vers::Flux && !etat.is_empty() {
+                    ui.painter().text(z.right_center() - vec2(12.0, 0.0), Align2::RIGHT_CENTER, &etat, theme::mono(corps::NOTE), p.accent_texte);
                 }
                 dessin::contour_focus(ui, p, &rep, rond::MOYEN);
                 if rep.clicked() {
@@ -1902,6 +2159,12 @@ impl App {
             Densite::Normale => (10.0, 15.5, 2, 13.0, 3.0, 56.0),
             Densite::Aeree => (16.0, 17.0, 3, 13.5, 6.0, 72.0),
         };
+        let mut r = r;
+        if self.recherche.is_some() {
+            self.champ_recherche(ui, p, Rect::from_min_size(r.min, vec2(r.width() - 8.0, 38.0)));
+            r.min.y += 48.0;
+        }
+        let cherche = self.en_recherche();
         let v = self.visibles();
         let maintenant = modele::maintenant();
         let (mut ouvre, mut garde) = (None, None);
@@ -1909,6 +2172,7 @@ impl App {
         let mut u = enfant(ui, r, "articles");
         if v.is_empty() {
             let t = match self.choix {
+                _ if cherche => tr("Aucun article ne contient ces mots."),
                 Choix::Sauvegardes => tr("Rien à lire plus tard. Survole un article et clique sur le marque-page, ou appuie sur S pendant la lecture."),
                 _ if self.abos.flux.is_empty() => tr("Aucun flux. Colle l’adresse d’un site avec « Ajouter un flux »."),
                 _ if !self.en_cours.is_empty() => tr("Chargement des articles…"),
@@ -1922,6 +2186,7 @@ impl App {
         let sel = self.sel.clone();
         let montre = std::mem::take(&mut self.montre_sel);
         let cle = match &self.choix {
+            _ if cherche => "?",
             Choix::Tous => "*",
             Choix::Sauvegardes => "s",
             Choix::Flux(u) | Choix::Dossier(u) => u.as_str(),
@@ -1937,7 +2202,7 @@ impl App {
         let vue = aire.show(&mut u, |ui| {
             let l = ui.available_width() - 8.0;
             let haut = ui.min_rect().top();
-            for i in v {
+            for (rang, i) in v.into_iter().enumerate() {
                 let a = &self.articles[i];
                 let lu = self.abos.lus.contains_key(&a.id);
                 let on = sel.as_deref() == Some(a.id.as_str());
@@ -1961,8 +2226,8 @@ impl App {
                 }
                 let rep = dessin::bouton(ui, z, Id::new(("article", &a.id)), &a.titre);
                 let dessus = ui.rect_contains_pointer(z);
-                if on || dessus {
-                    ui.painter().rect_filled(z, rond::MOYEN, if on { p.key } else { p.survol });
+                if on || dessus || rang % 2 == 1 {
+                    ui.painter().rect_filled(z, rond::MOYEN, if on { p.key } else if dessus { p.survol } else { p.alterne });
                 }
                 if let Some(u) = image {
                     a_l_ecran.insert(u.to_string());
@@ -1985,8 +2250,17 @@ impl App {
                 }
                 let y2 = z.top() + marge + g.size().y + entre + h2 / 2.0;
                 ui.painter().galley(z.min + vec2(22.0, marge), g, encre);
-                let s = dessin::texte(ui, &a.source, theme::sans(t2), p.dim, l - 100.0 - pris, 1);
-                ui.painter().galley(pos2(z.left() + 22.0, y2 - s.size().y / 2.0), s, p.dim);
+                let ci = t2.round() + 1.0;
+                let ri = Rect::from_center_size(pos2(z.left() + 22.0 + ci / 2.0, y2), vec2(ci, ci));
+                // comme la vignette, l'icône d'un article lu s'efface un peu
+                if lu && !on {
+                    ui.set_opacity(0.5);
+                }
+                icone_du_site(ui, &mut self.favicons, site_de(&self.suivis, &self.en_cours, &a.flux), &a.source, ri, p.dim, p.sombre);
+                ui.set_opacity(1.0);
+                let xs = ri.right() + 7.0;
+                let s = dessin::texte(ui, &a.source, theme::sans(t2), p.dim, (l - 107.0 - ci - pris).max(20.0), 1);
+                ui.painter().galley(pos2(xs, y2 - s.size().y / 2.0), s, p.dim);
                 // au survol, le marque-page remplace l'âge de l'article
                 let plus_tard = self.abos.sauvegardes.contains(&a.id);
                 if dessus {
@@ -2011,7 +2285,8 @@ impl App {
             ui.clip_rect().top() - haut
         });
         // « À lire plus tard » garde ses articles non lus tant qu'on ne les ouvre pas
-        if a_la_main && self.choix != Choix::Sauvegardes {
+        // une recherche non plus : on y passe sans lire
+        if a_la_main && self.choix != Choix::Sauvegardes && !cherche {
             let fin = vue.content_size.y - vue.inner_rect.height();
             let ids: Vec<String> = depasses(&bas, vue.inner, vue.state.offset.y, fin).into_iter().map(|i| self.articles[i].id.clone()).collect();
             if !ids.is_empty() {
@@ -2085,6 +2360,10 @@ impl App {
         }
         let au_bout = self.offset >= self.course - 2.0;
         let dessus = ui.rect_contains_pointer(zone);
+        let geste = dessus && ((molette != 0.0 && self.pousse.gel <= 0.0) || ctx.input(|i| i.pointer.primary_down()));
+        if geste || self.cible.is_some() {
+            self.reprise = None;
+        }
         let mut aire = ScrollArea::vertical().id_salt("lecture").auto_shrink(false);
         if let Some(c) = self.cible {
             let dt = ctx.input(|i| i.stable_dt).min(0.05);
@@ -2125,7 +2404,7 @@ impl App {
                 ui.painter().galley(z.min + vec2(x, 0.0), g, p.dim);
                 lecture::Sortie::default()
             } else {
-                lecture::article(ui, p, &self.reg, &self.feuille, &self.blocs, &mut self.images, reste.is_zero(), x, l)
+                lecture::article(ui, p, &self.reg, &self.feuille, &self.blocs, &mut self.images, reste.is_zero(), x, l, self.reprise)
             };
             let pied = self.pied(ui, p, &a, x, l);
             ui.add_space(120.0);
@@ -2139,7 +2418,19 @@ impl App {
             self.cible = self.cible.map(|c| c.min(self.course));
         }
         let (s, pied, attend) = sortie.inner;
-        if s.decalage != 0.0 {
+        if self.reprise.is_some() {
+            if let Some(y) = s.voulu {
+                let y = (self.offset + y).clamp(0.0, self.course);
+                if (y - self.offset).abs() > 0.5 {
+                    self.saut = Some(y);
+                    // sans montrer le mauvais endroit le temps d'une image
+                    ctx.request_discard("reprise de la lecture");
+                    ctx.request_repaint();
+                }
+            } else if !self.blocs.is_empty() {
+                self.reprise = None;
+            }
+        } else if s.decalage != 0.0 {
             match &mut self.cible {
                 Some(c) => {
                     *c += s.decalage;
@@ -2148,6 +2439,9 @@ impl App {
                 None => self.saut = Some((self.offset + s.decalage).max(0.0)),
             }
             ctx.request_repaint();
+        } else if self.saut.is_none() && self.cible.is_none() && !self.du_flux {
+            let entame = self.course > self.hauteur * 0.5 && self.offset > 120.0 && self.offset < self.course - self.hauteur * 0.2;
+            self.repere = s.repere.filter(|_| entame);
         }
         if s.clic.is_some() {
             self.navigateur(&ctx, s.clic);
@@ -2190,7 +2484,7 @@ impl App {
         }
     }
 
-    /// Trois groupes : l'article (molette crantée), ce qu'on en fait, et la façon de le lire (molette de taille).
+    /// Trois groupes : l'article (deux flèches), ce qu'on en fait, et la façon de le lire (molette de taille).
     fn barre_touches(&mut self, ui: &mut Ui, p: &Pal, r: Rect, a: &Article, defile: f32, actif: bool) {
         let ctx = ui.ctx().clone();
         let rond = egui::Rounding { nw: 13.0, ne: 13.0, sw: 0.0, se: 0.0 };
@@ -2198,12 +2492,12 @@ impl App {
         ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0_f32, p.line));
         let garde = self.abos.sauvegardes.contains(&a.id);
         let mot = dessin::largeur(ui, tr("Plus tard"), theme::sans(corps::COURANT)) + 33.0;
-        // à l'étroit : touches plus fines, marque-page au lieu de « Plus tard », flèches retirées
+        // à l'étroit : touches plus fines, marque-page au lieu de « Plus tard », flèches étroites
         let etroit = r.width() < 420.0 + mot;
-        let (cote, ecart, groupe, lm) = if etroit { (32.0, 4.0, 4.0, 44.0) } else { (36.0, 6.0, 18.0, 88.0) };
+        let (cote, ecart, groupe, lf) = if etroit { (32.0, 4.0, 4.0, 20.0) } else { (36.0, 6.0, 18.0, 36.0) };
         let lp = if etroit { cote } else { mot };
         let lt = 48.0;
-        let fixe = lm + lp + 4.0 * cote + lt + 5.0 * ecart + 2.0 * groupe;
+        let fixe = 2.0 * lf + lp + 4.0 * cote + lt + 6.0 * ecart + 2.0 * groupe;
         let lo = (r.width() - 24.0 - fixe).clamp(54.0, 170.0);
         let ouvrir = if lo < 125.0 { tr("Ouvrir") } else { tr("Ouvrir l’original") };
         // au centre quand la fenêtre est plus large que les touches
@@ -2216,23 +2510,11 @@ impl App {
         };
         let ui = &*ui;
 
-        let noms = [tr("Article précédent"), tr("Article suivant")];
-        let bulles = [tr("Article précédent (K)"), tr("Article suivant (J)")];
-        let z = place(lm, groupe).expand2(vec2(0.0, 5.0));
-        let (pas, tenue) = dessin::molette_crantee(ui, p, z, 20.0, noms, bulles, self.tours.0, defile, actif);
-        self.sur_molette |= tenue;
-        if tenue {
-            son::prepare();
+        if dessin::touche(ui, p, place(lf, ecart), tr("Article précédent"), tr("Article précédent (K)"), Signe::Fleche(true), Ton::Normal, actif) {
+            self.avance(-1);
         }
-        // un cran à la fois, et une pause entre deux : l'élan d'un pavé tactile marquerait lus trop d'articles
-        let t = ctx.input(|i| i.time);
-        if pas != 0 && t - self.tours.1 > 0.15 {
-            let avant = self.sel.clone();
-            self.avance(pas.signum() as isize);
-            if self.sel != avant {
-                self.tours = (self.tours.0 + pas.signum(), t);
-                son::joue(son::Son::Article);
-            }
+        if dessin::touche(ui, p, place(lf, groupe), tr("Article suivant"), tr("Article suivant (J)"), Signe::Fleche(false), Ton::Normal, actif) {
+            self.avance(1);
         }
 
         if dessin::touche(ui, p, place(lo, ecart), tr("Ouvrir l’original"), tr("Ouvrir dans le navigateur (Entrée)"), Signe::Texte(ouvrir), Ton::Accent, actif) {
@@ -2360,6 +2642,7 @@ impl App {
         let t = modele::maintenant();
         let santes = self.santes();
         let morts = santes.iter().filter(|s| s.mort()).count();
+        let silencieux = santes.iter().filter(|s| s.silencieux()).count();
         let mut comptes: HashMap<&str, (usize, i64)> = HashMap::new();
         for a in &self.articles {
             let c = comptes.entry(a.flux.as_str()).or_insert((0, a.date));
@@ -2407,8 +2690,8 @@ impl App {
             let z = Rect::from_min_size(z.min + vec2(x, 0.0), vec2(l, 34.0));
             let mut u = ui.new_child(UiBuilder::new().id_salt("filtres").max_rect(z).layout(egui::Layout::left_to_right(egui::Align::Center)));
             let pannes = self.abos.flux.iter().filter(|f| self.erreurs.contains_key(&f.url)).count();
-            for (v, nom, n) in [(Filtre::Tous, tr("Tous"), santes.len()), (Filtre::EnPanne, tr("En panne"), pannes), (Filtre::Morts, tr("Morts"), morts)] {
-                if v == Filtre::EnPanne && n == 0 && self.filtre != v {
+            for (v, nom, n) in [(Filtre::Tous, tr("Tous"), santes.len()), (Filtre::EnPanne, tr("En panne"), pannes), (Filtre::Morts, tr("Morts"), morts), (Filtre::Silencieux, tr("Silencieux"), silencieux)] {
+                if matches!(v, Filtre::EnPanne | Filtre::Silencieux) && n == 0 && self.filtre != v {
                     continue;
                 }
                 if dessin::pilule(&mut u, p, &format!("{nom} ({n})"), theme::sans(corps::TEXTE), self.filtre == v).clicked() {
@@ -2429,7 +2712,9 @@ impl App {
             } else if self.filtre == Filtre::EnPanne {
                 note(ui, if pannes == 0 { tr("Aucun flux en panne : tous ont répondu.") } else { tr("Ces flux n’ont pas répondu à la dernière actualisation. C’est souvent passager.") });
             } else if self.filtre == Filtre::Morts {
-                note(ui, if morts == 0 { tr("Aucun flux mort : tous répondent et publient encore.") } else { tr("Ces flux ne répondent plus depuis 3 jours, n’existent plus, ou n’ont rien publié depuis 6 mois.") });
+                note(ui, if morts == 0 { tr("Aucun flux mort : tous répondent.") } else { tr("Ces flux ne répondent plus depuis 3 jours, ou n’existent plus.") });
+            } else if self.filtre == Filtre::Silencieux {
+                note(ui, if silencieux == 0 { tr("Aucun flux silencieux : tous publient encore.") } else { tr("Ces flux répondent, mais n’ont rien publié depuis 6 mois ou sont vides.") });
             }
             let dossiers = self.abos.dossiers();
             let meme = |i: usize, j: usize| self.abos.flux.get(j).is_some_and(|f| f.dossier == self.abos.flux[i].dossier);
@@ -2439,6 +2724,7 @@ impl App {
                     Filtre::Tous => true,
                     Filtre::EnPanne => erreur.is_some(),
                     Filtre::Morts => s.mort(),
+                    Filtre::Silencieux => s.silencieux(),
                 };
                 if !garde {
                     continue;
@@ -2549,12 +2835,15 @@ impl App {
                     }
                     d -= 70.0;
                 }
-                let lt = d - z.left() - 10.0;
+                let xt = z.left() + 32.0;
+                let lt = d - xt - 10.0;
+                let ri = Rect::from_center_size(pos2(z.left() + 10.0, y), vec2(20.0, 20.0));
+                icone_du_site(ui, &mut self.favicons, site_de(&self.suivis, &self.en_cours, &f.url), &f.titre, ri, p.ink, p.sombre);
                 let c = if souci { p.accent_texte } else { p.dim };
                 let g1 = dessin::texte(ui, &f.titre, theme::gras(corps::TEXTE), p.ink, lt, 1);
                 let g2 = dessin::texte(ui, &etat, theme::sans(corps::COURANT), c, lt, 1);
-                ui.painter().galley(pos2(z.left(), y - 21.0), g1, p.ink);
-                ui.painter().galley(pos2(z.left(), y + 2.0), g2, c);
+                ui.painter().galley(pos2(xt, y - 21.0), g1, p.ink);
+                ui.painter().galley(pos2(xt, y + 2.0), g2, c);
                 let zt = Rect::from_min_max(pos2(z.left(), z.top() + 4.0), pos2(d - 10.0, z.bottom() - 4.0));
                 ui.interact(zt, id.with("texte"), Sense::hover()).on_hover_text(if souci { format!("{etat}\n{}", f.url) } else { f.url.clone() });
             }
@@ -2658,29 +2947,52 @@ impl App {
                     }
                 });
             }
-            let relie = reg.synchro.as_ref().map(|c| c.service());
-            rangee(ui, tr("Synchronisation"), &mut |ui| {
-                let Some(service) = relie else {
-                    for s in Service::TOUS {
-                        if dessin::pilule(ui, p, s.nom(), theme::sans(corps::TEXTE), false).clicked() {
-                            geste = Some(Geste::Relier(s));
-                        }
-                    }
-                    return;
+            let precise = |ui: &mut Ui, t: &str| {
+                let g = dessin::texte(ui, t, theme::sans(corps::COURANT), p.dim, l - 170.0, 4);
+                let (z, _) = ui.allocate_exact_size(vec2(dispo, g.size().y + 14.0), Sense::hover());
+                ui.painter().galley(z.min + vec2(x + 170.0, 0.0), g, p.dim);
+            };
+            let dossier_choisi = reg.dossier.is_some();
+            rangee(ui, tr("Dossier"), &mut |ui| {
+                let boutons: &[_] = if dossier_choisi {
+                    &[(tr("Ouvrir"), 0), (tr("Changer de dossier"), 1), (tr("Ne plus utiliser"), 2)]
+                } else {
+                    &[(tr("Choisir un dossier"), 1)]
                 };
-                if dessin::pilule(ui, p, tr("Synchroniser"), theme::sans(corps::TEXTE), false).clicked() && !en_cours {
-                    geste = Some(Geste::Synchroniser);
-                }
-                if rate && dessin::pilule(ui, p, tr("Reconnecter"), theme::sans(corps::TEXTE), false).clicked() {
-                    geste = Some(Geste::Relier(service));
-                }
-                if dessin::pilule(ui, p, tr("Déconnecter"), theme::sans(corps::TEXTE), false).clicked() {
-                    geste = Some(Geste::Delier);
+                for &(n, g) in boutons {
+                    if dessin::pilule(ui, p, n, theme::sans(corps::TEXTE), false).clicked() {
+                        geste = Some([Geste::OuvrirDossier, Geste::DossierOto, Geste::DelierDossier].into_iter().nth(g).unwrap());
+                    }
                 }
             });
-            let g = dessin::texte(ui, &etat, theme::sans(corps::COURANT), p.dim, l - 170.0, 3);
-            let (z, _) = ui.allocate_exact_size(vec2(dispo, g.size().y + 14.0), Sense::hover());
-            ui.painter().galley(z.min + vec2(x + 170.0, 0.0), g, p.dim);
+            precise(ui, if dossier_choisi { &etat } else { dossier::invite() });
+            let relie = reg.synchro.as_ref().map(|c| c.service());
+            // le dossier remplace ces connexions
+            if !dossier_choisi {
+                rangee(ui, tr("Synchronisation"), &mut |ui| {
+                    let Some(service) = relie else {
+                        for s in Service::TOUS {
+                            if dessin::pilule(ui, p, s.nom(), theme::sans(corps::TEXTE), false).clicked() {
+                                geste = Some(Geste::Relier(s));
+                            }
+                        }
+                        return;
+                    };
+                    if dessin::pilule(ui, p, tr("Synchroniser"), theme::sans(corps::TEXTE), false).clicked() && !en_cours {
+                        geste = Some(Geste::Synchroniser);
+                    }
+                    if rate && dessin::pilule(ui, p, tr("Reconnecter"), theme::sans(corps::TEXTE), false).clicked() {
+                        geste = Some(Geste::Relier(service));
+                    }
+                    if dessin::pilule(ui, p, tr("Déconnecter"), theme::sans(corps::TEXTE), false).clicked() {
+                        geste = Some(Geste::Delier);
+                    }
+                });
+                precise(ui, &etat);
+                if relie.is_some() {
+                    precise(ui, tr("Cette connexion disparaîtra à la prochaine version. Choisis un dossier ci-dessus pour la remplacer."));
+                }
+            }
             rangee(ui, tr("Images des articles"), &mut |ui| {
                 for (v, n) in [(true, tr("Affichées")), (false, tr("Masquées"))] {
                     if dessin::pilule(ui, p, n, theme::sans(corps::TEXTE), reg.images == v).clicked() {
@@ -3068,8 +3380,14 @@ impl eframe::App for App {
         son::active(self.reg.sons);
         self.recoit(ctx);
         self.trie_masques();
+        self.trouve();
+        // l'ordinateur peut s'éteindre sans prévenir l'appli
+        if self.note_position.elapsed() > Duration::from_secs(30) {
+            self.retient_position();
+        }
         self.images.recoit(ctx);
         self.vignettes.recoit(ctx);
+        self.favicons.recoit(ctx);
         if Instant::now() >= self.prochaine {
             self.actualise(ctx);
         }
@@ -3139,6 +3457,7 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.retient_position();
         self.enregistre(&Context::default(), true);
         // la synchro n'écrit rien ici : l'appli peut déjà être relancée
         self.coffre.libere();
@@ -3170,6 +3489,15 @@ fn largeurs(fenetre: f32, zone: f32, liste: bool, choisies: [f32; 2], repliees: 
 
 #[cfg(test)]
 mod tests {
+    /// Sur un vrai fichier d'articles : DOTREADER_ARTICLES=articles.json
+    #[test]
+    #[ignore]
+    fn mesure_recherche() {
+        let v: Vec<super::Article> = serde_json::from_slice(&std::fs::read(std::env::var("DOTREADER_ARTICLES").unwrap()).unwrap()).unwrap();
+        let t = std::time::Instant::now();
+        println!("{} articles préparés en {:?}", super::prepare(&v.iter().collect::<Vec<_>>()).len(), t.elapsed());
+    }
+
     use super::*;
 
     #[test]

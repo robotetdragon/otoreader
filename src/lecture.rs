@@ -3,7 +3,7 @@
 use crate::css::{Aligne, Cible, Famille, Feuille, Long, Trait};
 use crate::f;
 use crate::images::{Etat, Images};
-use crate::modele::Reglages;
+use crate::modele::{Reglages, Repere};
 use crate::texte::{Bloc, Frag, Genre, Image};
 use crate::theme::{corps, self, Pal};
 use egui::epaint::Shape;
@@ -271,6 +271,22 @@ pub struct Sortie {
     pub clic: Option<String>,
     /// Place prise au-dessus de ce qu'on lit par des images arrivées à l'instant.
     pub decalage: f32,
+    /// L'endroit de l'article en haut de l'écran.
+    pub repere: Option<Repere>,
+    /// Distance du haut de l'écran à l'endroit demandé.
+    pub voulu: Option<f32>,
+}
+
+impl Sortie {
+    /// Un bloc va de `a` à `b`, espace d'avant compris ; `haut` est le haut de l'écran.
+    fn situe(&mut self, n: usize, a: f32, b: f32, haut: f32, demande: Option<Repere>) {
+        if a <= haut && haut < b {
+            self.repere = Some((n, (haut - a) / (b - a)));
+        }
+        if let Some((_, part)) = demande.filter(|d| d.0 == n) {
+            self.voulu = Some(a + part.clamp(0.0, 1.0) * (b - a) - haut);
+        }
+    }
 }
 
 /// Ce qu'une image occupe avant d'arriver.
@@ -329,13 +345,15 @@ fn image(ui: &mut Ui, p: &Pal, imgs: &mut Images, i: &Image, x: f32, l: f32, ron
     }
 }
 
-/// Dessine les blocs. `pret` : les images peuvent être demandées.
+/// Dessine les blocs. `pret` : les images peuvent être demandées. `demande` : l'endroit à retrouver.
 #[allow(clippy::too_many_arguments)]
-pub fn article(ui: &mut Ui, p: &Pal, reg: &Reglages, fe: &Feuille, blocs: &[Bloc], imgs: &mut Images, pret: bool, x: f32, l: f32) -> Sortie {
+pub fn article(ui: &mut Ui, p: &Pal, reg: &Reglages, fe: &Feuille, blocs: &[Bloc], imgs: &mut Images, pret: bool, x: f32, l: f32, demande: Option<Repere>) -> Sortie {
     let mut s = Sortie::default();
     let (em, rem) = (fe.em(reg.taille), reg.taille);
     let mut precedent: Option<(Genre, Option<f32>)> = None;
-    for b in blocs {
+    let ecran = ui.clip_rect().top();
+    for (n, b) in blocs.iter().enumerate() {
+        let debut = ui.cursor().top();
         let cible = match b.genre {
             Genre::Titre(n) => Cible::Titre(n),
             Genre::Para => Cible::Para,
@@ -408,6 +426,7 @@ pub fn article(ui: &mut Ui, p: &Pal, reg: &Reglages, fe: &Feuille, blocs: &[Bloc
                 _ => 0.0,
             };
             image(ui, p, imgs, i, place.0 + dx, place.1, rond, &mut s);
+            s.situe(n, debut, ui.cursor().top(), ecran, demande);
             continue;
         }
         let t = texte(ui, p, reg, fe, cible, d, &b.frags, x, l);
@@ -425,6 +444,7 @@ pub fn article(ui: &mut Ui, p: &Pal, reg: &Reglages, fe: &Feuille, blocs: &[Bloc
         if let Some(u) = t.lien.filter(|_| t.clique) {
             s.clic = Some(u.to_owned());
         }
+        s.situe(n, debut, ui.cursor().top(), ecran, demande);
     }
     s
 }

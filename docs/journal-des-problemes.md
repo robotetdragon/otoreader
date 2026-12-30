@@ -21,7 +21,7 @@ sources: [src/complet.rs, src/lecture.rs, src/theme.rs, src/texte.rs, src/maj.rs
 | Le texte saute quand une image arrive au-dessus | Sa hauteur n'était pas connue d'avance | Le défilement est corrigé de la différence |
 | Un programme trop gros était coupé sans être refusé pendant la mise à jour | La lecture s'arrêtait à la limite sans le dire | On lit un octet de plus que la limite, et on refuse si elle est dépassée |
 | La nouvelle version ne s'ouvre pas | Fichier illisible pour Windows | L'ancien programme est gardé jusqu'à l'ouverture du nouveau, et revient sinon |
-| Un flux en panne sans article à lire devenait introuvable | Les flux vides sont masqués dans la colonne | Un clic sur « flux injoignables » les montre |
+| Un flux en panne sans article à lire devenait introuvable | Les flux vides sont masqués dans la colonne | Le filtre « En panne » de « Gérer les flux » les montre |
 | La fabrication Linux échoue sur GitHub | `nasm` manque ; le décodeur AVIF en a besoin | Installé avant la compilation |
 
 Related: [Architecture](architecture.md), [Interface](interface.md)

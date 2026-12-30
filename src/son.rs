@@ -9,8 +9,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub enum Son {
     /// Cran léger d'une molette ou du curseur, un peu plus aigu vers le haut (0 à 1).
     Cran(f32),
-    /// Molette crantée : un article de plus ou de moins.
-    Article,
     /// Un sélecteur tombe dans sa position.
     Position,
     Enfonce,
@@ -69,7 +67,6 @@ fn onde(s: Son, cadence: f32, graine: u32) -> Vec<f32> {
     // (hertz, force, extinction en millisecondes)
     let (bruit, modes, ton): (f32, [(f32, f32, f32); 3], f32) = match s {
         Son::Cran(h) => (0.10, [(3400.0, 0.07, 2.2), (1750.0, 0.08, 3.5), (420.0, 0.05, 5.0)], 0.92 + 0.16 * h.clamp(0.0, 1.0)),
-        Son::Article => (0.13, [(2600.0, 0.09, 3.0), (1200.0, 0.12, 5.0), (260.0, 0.11, 9.0)], 1.0),
         Son::Position => (0.15, [(2100.0, 0.10, 3.5), (880.0, 0.15, 7.0), (190.0, 0.16, 14.0)], 1.0),
         Son::Enfonce => (0.09, [(1500.0, 0.07, 3.0), (620.0, 0.13, 6.0), (160.0, 0.16, 13.0)], 1.0),
         Son::Relache => (0.09, [(2900.0, 0.07, 2.4), (1450.0, 0.08, 4.0), (340.0, 0.05, 6.0)], 1.0),
@@ -202,7 +199,7 @@ mod sortie {
 mod tests {
     use super::*;
 
-    const TOUS: [Son; 6] = [Son::Cran(0.0), Son::Cran(1.0), Son::Article, Son::Position, Son::Enfonce, Son::Relache];
+    const TOUS: [Son; 5] = [Son::Cran(0.0), Son::Cran(1.0), Son::Position, Son::Enfonce, Son::Relache];
 
     /// Brefs, discrets, sans saturation même à six ensemble, et sans coupure à la fin.
     #[test]
@@ -216,7 +213,7 @@ mod tests {
                 assert!(o[o.len() - 1].abs() < 0.001, "{s:?}");
             }
         }
-        assert_ne!(onde(Son::Article, 48_000.0, 1), onde(Son::Article, 48_000.0, 2));
+        assert_ne!(onde(Son::Position, 48_000.0, 1), onde(Son::Position, 48_000.0, 2));
     }
 
     /// Écrit les sons dans un fichier, pour les écouter : DOTREADER_WAV=clics.wav
@@ -235,8 +232,6 @@ mod tests {
         };
         (0..14).for_each(|i| pose(Son::Cran(i as f32 / 13.0), 70));
         pose(Son::Cran(1.0), 600);
-        (0..4).for_each(|_| pose(Son::Article, 260));
-        pose(Son::Article, 600);
         (0..3).for_each(|_| pose(Son::Position, 400));
         (0..3).for_each(|_| {
             pose(Son::Enfonce, 110);

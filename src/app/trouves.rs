@@ -56,6 +56,7 @@ impl App {
         self.sale_abos = true;
         self.ajout = None;
         if let [u] = &urls[..] {
+            self.ferme_recherche();
             self.choix = Choix::Flux(u.clone());
             self.dit(ctx, tr("Flux ajouté"));
         } else {

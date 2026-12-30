@@ -7,7 +7,7 @@ icon: LiBookOpen
 
 # Documentation Oto Reader
 
-Oto Reader est un lecteur RSS de bureau en Rust, synchronisé entre machines par un simple fichier sur Nextcloud, un serveur FTP ou Google Drive. Il est publié pour Windows et Linux. Les sept étapes du cahier des charges sont faites ; l'[avancement](avancement.md) dit ce qu'il reste à vérifier en vrai.
+Oto Reader est un lecteur RSS de bureau en Rust, synchronisé entre machines par un [dossier de fichiers ordinaires](dossier.md). Il est publié pour Windows et Linux. Les sept étapes du cahier des charges sont faites ; l'[avancement](avancement.md) dit ce qu'il reste à vérifier en vrai.
 
 ## Comprendre
 
@@ -18,6 +18,7 @@ Oto Reader est un lecteur RSS de bureau en Rust, synchronisé entre machines par
 - [Lecture intégrée](lecture-integree.md) : texte complet et images.
 - [Gestion des flux](gestion-des-flux.md) : organiser ses flux et repérer les morts.
 - [Export en Markdown](export-markdown.md) : ce que contient une note exportée et où elle va.
+- [Dossier Oto Reader](dossier.md) : flux et articles à lire plus tard en fichiers ordinaires, comme un coffre Obsidian.
 - [Synchronisation](synchronisation.md) : relier ses machines, et comment leurs listes sont réunies.
 - [Clé Google Drive](google-drive.md) : à suivre une fois, avant de relier Google Drive.
 - [Mise à jour en un clic](mise-a-jour.md) : comment une nouvelle version est vérifiée et installée.

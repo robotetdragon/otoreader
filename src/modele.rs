@@ -1,5 +1,6 @@
 //! Les données : abonnements, articles en cache, réglages, et leur stockage en JSON.
 
+use crate::dossier::Lieu;
 use crate::suivi::Suivis;
 use crate::synchro::Compte;
 use crate::langue::{self, Langue};
@@ -178,6 +179,11 @@ pub struct Article {
     pub image: Option<String>,
 }
 
+/// Un endroit dans un article : le numéro du bloc en haut de l'écran, et la part déjà passée de ce bloc.
+/// Il reste juste quand la taille du texte ou la largeur changent.
+pub type Repere = (usize, f32);
+pub type Positions = BTreeMap<String, Repere>;
+
 /// Un article tel qu'il arrive du réseau, avant fusion avec le cache.
 #[derive(Clone, Debug)]
 pub struct Brut {
@@ -304,6 +310,8 @@ pub struct Reglages {
     pub notes: Option<PathBuf>,
     /// Compte Nextcloud relié à cette machine.
     pub synchro: Option<Compte>,
+    /// Dossier Oto Reader de cette machine. Il remplace le compte ci-dessus.
+    pub dossier: Option<Lieu>,
 }
 
 impl Default for Reglages {
@@ -331,6 +339,7 @@ impl Default for Reglages {
             copies: None,
             notes: None,
             synchro: None,
+            dossier: None,
         }
     }
 }
@@ -434,6 +443,13 @@ impl Coffre {
     pub fn suivis(&self) -> Suivis {
         self.lit(&self.dossier.join("suivi.json")).unwrap_or_default()
     }
+    /// Où chaque article long a été quitté.
+    pub fn positions(&self) -> Positions {
+        self.lit(&self.dossier.join("positions.json")).unwrap_or_default()
+    }
+    pub fn ecrit_positions(&self, p: &Positions) -> std::io::Result<()> {
+        self.ecrit(&self.dossier.join("positions.json"), p)
+    }
     /// La clé Google choisie dans les réglages.
     pub fn cle_google(&self) -> PathBuf {
         self.dossier.join("google.json")
@@ -510,7 +526,7 @@ pub fn ecrit<T: Serialize + ?Sized>(chemin: &Path, v: &T) -> std::io::Result<()>
     ecrit_octets(chemin, &serde_json::to_vec(v)?)
 }
 
-fn ecrit_octets(chemin: &Path, octets: &[u8]) -> std::io::Result<()> {
+pub fn ecrit_octets(chemin: &Path, octets: &[u8]) -> std::io::Result<()> {
     if let Some(d) = chemin.parent() {
         std::fs::create_dir_all(d)?;
     }

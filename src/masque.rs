@@ -35,6 +35,16 @@ pub fn mots(t: &str) -> Vec<String> {
     v
 }
 
+/// Un texte prêt pour `trouve` : ses mots, chacun précédé d'une espace.
+pub fn aplati(t: &str) -> String {
+    mots(t).iter().flat_map(|m| [" ", m]).collect()
+}
+
+/// Chaque mot cherché commence-t-il un mot de ce texte aplati ?
+pub fn trouve(aplati: &str, cherches: &[String]) -> bool {
+    cherches.iter().all(|m| aplati.contains(&format!(" {m}")))
+}
+
 /// Le même mot, au pluriel près.
 fn pareil(a: &str, b: &str) -> bool {
     let pluriel = |a: &str, b: &str| a.strip_suffix(['s', 'x']) == Some(b);
@@ -74,6 +84,14 @@ mod tests {
         assert!(!m("Un bon choix de plan", "bon plan"));
         assert!(!m("C’est la fin", "c++"));
         assert!(!m("Un titre", ""));
+    }
+
+    #[test]
+    fn recherche_par_debut_de_mot() {
+        let t = aplati("L’Élection de 2027 : les sondages");
+        let m = |s: &str| trouve(&t, &mots(s));
+        assert!(m("elect") && m("sondage 2027") && m("ÉLECTION"));
+        assert!(!m("lection") && !m("sondage 2026"));
     }
 
     #[test]

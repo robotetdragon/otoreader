@@ -46,7 +46,7 @@ Les deux boutons en haut de la page échangent la liste avec les autres lecteurs
 
 ## Flux en panne
 
-Quand des flux ne répondent pas, la barre du haut dit combien. Un clic dessus ouvre le filtre « En panne », avec l'erreur de chacun et « Tout réessayer ». Le filtre disparaît quand tout répond.
+Quand des flux ne répondent pas, la barre du haut ne le dit pas : leur nombre est dans le menu, à côté de « Gérer les flux ». Le filtre « En panne » de « Gérer les flux » les montre, avec l'erreur de chacun et « Tout réessayer ». Le filtre disparaît quand tout répond.
 
 ## Flux morts
 
@@ -56,10 +56,17 @@ Le filtre « Morts » et le compteur affiché à côté de « Gérer les flux »
 |---|---|
 | Adresse disparue | le site répond 404 ou 410 |
 | Ne répond plus | en erreur depuis au moins 3 jours |
-| Ne publie plus | dernier article vieux d'au moins 6 mois, ou flux vide |
 
-Une erreur plus récente est affichée (« Ne répond pas »), mais le flux n'est pas compté mort. Si tous les flux échouent en même temps, c'est sans doute la connexion : rien n'est retenu contre eux.
+Une erreur 500, 502, 503 ou 504 est réessayée jusqu'à quatre fois, sur dix secondes, avant de compter : YouTube répond souvent 503 sans raison. Une erreur plus récente est affichée (« Ne répond pas »), mais le flux n'est pas compté mort. Si tous les flux échouent en même temps, c'est sans doute la connexion : rien n'est retenu contre eux.
 
-L'état est gardé dans `suivi.json`, propre à chaque machine.
+## Flux silencieux
+
+Le filtre « Silencieux » montre les flux qui répondent, mais dont le dernier article a au moins 6 mois, ou qui sont vides. Ils ne comptent pas comme morts. Le filtre disparaît quand il n'y en a aucun.
+
+## Icônes des sites
+
+L'icône de chaque site s'affiche devant ses flux, dans la colonne et dans « Gérer les flux », et devant la source de chaque article de la liste. Elle vient du site lui-même, dont le flux donne l'adresse, sans passer par un service extérieur. Elle est gardée avec les images. Un site sans icône, ou qui la refuse, montre l'initiale du flux ; il est redemandé au bout de 7 jours.
+
+L'état et l'adresse du site sont gardés dans `suivi.json`, propre à chaque machine.
 
 Related: [Architecture](architecture.md), [Interface](interface.md), [Lecture intégrée](lecture-integree.md)

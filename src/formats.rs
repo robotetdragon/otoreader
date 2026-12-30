@@ -72,6 +72,14 @@ pub fn vignette(o: &[u8]) -> Option<Lue> {
     Some(Lue { fond: fond(&i), images: vec![(couleurs(&i), 0.0)], taille })
 }
 
+/// L'icône d'un site, entière et dans ses proportions.
+pub fn favicon(o: &[u8]) -> Option<Lue> {
+    const COTE: u32 = 64;
+    let (i, taille) = fixe(o)?;
+    let i = if i.width().max(i.height()) > COTE { i.resize(COTE, COTE, image::imageops::FilterType::Triangle) } else { i }.to_rgba8();
+    Some(Lue { fond: fond(&i), images: vec![(couleurs(&i), 0.0)], taille })
+}
+
 fn couleurs(i: &RgbaImage) -> Arc<ColorImage> {
     Arc::new(ColorImage::from_rgba_unmultiplied([i.width() as usize, i.height() as usize], i.as_raw()))
 }
@@ -269,6 +277,15 @@ mod tests {
         assert!(decode(&png(1, 1, [0; 4], false)).is_none());
         assert!(decode(b"<html>non</html>").is_none());
         assert_eq!(vignette(&png(300, 100, [9, 9, 9, 255], false)).unwrap().images[0].0.size, [144, 144]);
+    }
+
+    #[test]
+    fn favicon_ico() {
+        let mut o = Cursor::new(vec![]);
+        RgbaImage::from_pixel(16, 16, Rgba([200, 0, 0, 255])).write_to(&mut o, ImageFormat::Ico).unwrap();
+        assert_eq!(favicon(o.get_ref()).unwrap().images[0].0.size, [16, 16]);
+        assert_eq!(favicon(&png(256, 128, [9, 9, 9, 255], false)).unwrap().images[0].0.size, [64, 32]);
+        assert!(favicon(b"<html>404</html>").is_none());
     }
 
     #[test]

@@ -8,7 +8,7 @@ sources: [src/systeme.rs, src/maj.rs, src/modele.rs, packaging/build-msix.ps1, p
 
 # Microsoft Store
 
-État au 27 décembre 2026 : le code et la fabrication du paquet sont écrits, mais **ni compilés ni essayés**. Rien n'est publié.
+État au 27 décembre 2026 : le code compile, ses tests passent et le paquet se construit sur GitHub, avec une identité provisoire. Il n'a **pas encore été installé ni ouvert**. Rien n'est publié.
 
 Il reste à savoir si le nom « Oto Reader » est accepté.
 
@@ -64,7 +64,7 @@ Oto Reader n'utilise pas de moteur de navigateur : il dessine lui-même les arti
 - [x] Couper la mise à jour intégrée dans le paquet, passer en 1.0.0.
 - [x] Créer les logos de 44, 50 et 150 pixels.
 - [x] Écrire `packaging/build-msix.ps1` et l'ajouter à la fabrication GitHub. Le paquet, non signé, se télécharge dans la page de la fabrication, sous `microsoft-store`. Il n'est pas joint aux versions publiées.
-- [ ] Envoyer le code sur GitHub et vérifier que la fabrication est verte : c'est le premier essai réel.
+- [x] Envoyer le code sur la branche `microsoft-store` et vérifier que la [fabrication](https://github.com/robotetdragon/otoreader/actions/runs/52126162068) est verte.
 - [ ] Compléter le [manifeste](../packaging/msix/AppxManifest.xml) avec l'identité donnée par Partner Center.
 - [ ] Passer le contrôle Windows App Certification Kit, puis essayer sur un PC où le Contrôle intelligent est actif.
 - [ ] Publier la politique de confidentialité, remplir la fiche, envoyer.

@@ -27,6 +27,7 @@ Les versions de développement rejouent des gestes et prennent des captures :
 |---|---|
 | `DOTREADER_DONNEES` | Dossier de données séparé, pour ne pas toucher aux vraies |
 | `DOTREADER_ESSAI` | Gestes séparés par `;`, par exemple `attend:4000;touche:J;photo:a.rgba;fin` |
+| `DOTREADER_DOSSIER` | Dossier pris à la place de la fenêtre de choix du [dossier Oto Reader](dossier.md) |
 | `DOTREADER_VERSIONS` | Adresse d'un faux serveur de versions, pour essayer la [mise à jour](mise-a-jour.md) |
 | `DOTREADER_CLE` | Clé publique jetable qui va avec |
 

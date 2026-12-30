@@ -154,6 +154,11 @@ pub fn brut(blocs: &[Bloc]) -> String {
     t.map(|b| b.frags.iter().map(|f| f.texte.as_str()).collect::<String>()).collect::<Vec<_>>().join("\n")
 }
 
+/// Tout le texte d'un morceau de HTML, pour la recherche.
+pub fn sans_balises(html: &str) -> String {
+    brut(&blocs(html, None))
+}
+
 /// Réécrit un bloc de texte en HTML simple.
 pub fn html(b: &Bloc) -> String {
     let net = |t: &str| t.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;").replace('\n', "<br>");

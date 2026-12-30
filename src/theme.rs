@@ -40,6 +40,8 @@ pub struct Pal {
     pub key: Color32,
     pub ombre: Color32,
     pub survol: Color32,
+    /// Fond d'un article sur deux dans la liste, plus discret que `key` et `survol`.
+    pub alterne: Color32,
     pub ink: Color32,
     pub lire: Color32,
     pub dim: Color32,
@@ -48,7 +50,7 @@ pub struct Pal {
     /// Accent assez contrasté pour écrire avec.
     pub accent_texte: Color32,
     pub sur_accent: Color32,
-    /// Pièces sombres (molette crantée, sélecteur), leur creux et le repère posé dessus.
+    /// Pièces sombres (sélecteur), leur creux et le repère posé dessus.
     pub noir: Color32,
     pub trou: Color32,
     pub repere: Color32,
@@ -65,6 +67,7 @@ const SOMBRE: Pal = Pal {
     key: hex(0x1A1A1A),
     ombre: hex(0x000000),
     survol: hex(0x2A2A2A),
+    alterne: hex(0x131313),
     ink: hex(0xF4F4F4),
     lire: hex(0xD6D6D3),
     dim: hex(0x8A8A8A),
@@ -84,6 +87,7 @@ const CLAIR: Pal = Pal {
     key: hex(0xFAFAF8),
     ombre: hex(0xC4C4BF),
     survol: hex(0xE2E2DE),
+    alterne: hex(0xF0F0ED),
     ink: hex(0x141414),
     lire: hex(0x2A2A28),
     dim: hex(0x66665F),
